@@ -57,8 +57,8 @@ typedef NS_ENUM(NSInteger, TurnTableAlgorithm) {
     UInt32 _fadeInCounter;
     
     // Temporary buffers for the resampled wet signal.
-    float _tempLeftPtr[1024];
-    float _tempRightPtr[1024];
+    float _tempLeftPtr[DSPMaxCallbackFrames];
+    float _tempRightPtr[DSPMaxCallbackFrames];
     
     // ---- Algorithm A state (original) ---------------------------------
     
@@ -99,6 +99,7 @@ typedef NS_ENUM(NSInteger, TurnTableAlgorithm) {
 }
 
 -(void)processLeft:(float *)leftBuf right:(float *)rightBuf samples:(UInt32)numSamples;
+-(void)setSamplingRate:(double)samplingRate;
 
 - (IBAction)useNewAlgorithmChanged:(id)sender;
 - (IBAction)tableStopClicked:(id)sender;

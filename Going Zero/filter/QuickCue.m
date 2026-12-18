@@ -12,6 +12,8 @@
 -(id)init{
     self = [super init];
     _ring = [[RingBuffer alloc] init];
+    // This ring writes the entire block before playback, even for short slices.
+    [_ring setMinOffset:0];
     
     _state = QUICKCUE_STATE_NONE;
     _cueFrame = 0;
@@ -103,6 +105,8 @@
 
 
 @implementation QuickCue
+
+-(void)setSamplingRate:(double)samplingRate{}
 
 -(id)init{
     self = [super init];

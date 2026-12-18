@@ -11,6 +11,8 @@
 
 @implementation DJFilter
 
+-(void)setSamplingRate:(double)samplingRate{}
+
 -(id)init;
 {
     self = [super init];

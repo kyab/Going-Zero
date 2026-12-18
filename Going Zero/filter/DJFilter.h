@@ -23,6 +23,7 @@ NS_ASSUME_NONNULL_BEGIN
 @property (nonatomic, setter = setFilterValue:, getter=getFilterValue) float filterValue;
 
 -(void)setFilterValue:(float)v;
+-(void)setSamplingRate:(double)samplingRate;
 -(float)getFilterValue;
 -(void)processLeft:(float *)left right:(float *)right samples:(UInt32)sampleNum;
 -(void)reset;

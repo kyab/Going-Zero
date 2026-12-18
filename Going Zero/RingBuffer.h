@@ -7,7 +7,9 @@
 
 #import <Foundation/Foundation.h>
 
-#define RING_SIZE_SAMPLE 44100*30
+#import "filter/DSPBaseline.h"
+
+#define RING_SIZE_SAMPLE (DSPBaselineSampleRate * 30)
 
 @interface RingBuffer : NSObject
 {
@@ -16,7 +18,8 @@
     
     UInt32 _bufSize;    //actual size
     
-    UInt32 _recordFrame;
+    // The capture callback publishes the write cursor to the render callback.
+    _Atomic(UInt32) _recordFrame;
     UInt32 _playFrame;
     UInt32 _dryFrame;
     UInt32 _custom0Frame;
@@ -27,6 +30,8 @@
 
 -(float *)writePtrLeft;
 -(float *)writePtrRight;
+// Deliberately leaves the ring, raw samples, and all cursors intact.
+-(void)setSamplingRate:(double)samplingRate;
 -(void)advanceWritePtrSample:(SInt32)sample;
 -(float *)readPtrLeft;
 -(float *)readPtrRight;
@@ -44,6 +49,7 @@
 
 
 -(void)follow;
+-(void)followWithOffset:(UInt32)offset;
 
 -(Boolean)isShortage;
 

@@ -45,6 +45,7 @@ typedef struct {
 }
 
 -(void)setBeatTracker:(BeatTracker *)beatTracker;
+-(void)setSamplingRate:(double)samplingRate;
 -(void)setBarStart;
 -(void)beginBeatJuggling:(UInt32)beatRegionDivide16;
 -(void)changeBeatJuggling:(UInt32)beatRegionDivide16;

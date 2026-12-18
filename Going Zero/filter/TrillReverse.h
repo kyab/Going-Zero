@@ -24,6 +24,7 @@ NS_ASSUME_NONNULL_BEGIN
 }
 
 -(void)setActive:(Boolean)active;
+-(void)setSamplingRate:(double)samplingRate;
 -(void)processLeft:(float *)leftBuf right:(float *)rightBuf samples:(UInt32)numSamples;
 -(void)setDurationSecond:(float)durationSecond;
 @end

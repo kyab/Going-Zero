@@ -20,6 +20,7 @@ NS_ASSUME_NONNULL_BEGIN
 -(UInt32)processNonInplaceWithStretchLeftIn:(const float *)leftBufIn rightIn:(const float *)rightBufIn leftOut:(float *)leftBufOut rightOut:(float *)rightBufOut outNumSamples:(UInt32)outNumSamples;
 -(void)feedLeft:(const float *)leftBufIn right:(float *)rightBufIn samples:(UInt32)numSamples;
 -(void)setPitchShift:(float)pitchShift;
+-(void)setSamplingRate:(double)samplingRate;
 -(void)setTimeStretch:(float)timeStretch;
 -(UInt32)latencyFrames;
 

@@ -102,8 +102,8 @@
             return;
         }
         
-        float tempL[1024];
-        float tempR[1024];
+        float tempL[DSPMaxCallbackFrames];
+        float tempR[DSPMaxCallbackFrames];
         SInt32 consumed = 0;
         [self convertAtRateFromLeft:srcL right:srcR
                            leftDest:tempL rightDest:tempR

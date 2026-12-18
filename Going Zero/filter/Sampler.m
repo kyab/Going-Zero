@@ -117,13 +117,13 @@
 
 @implementation Sampler
 
+-(void)setSamplingRate:(double)samplingRate{}
+
 -(id)init{
     self = [super init];
     for (int i = 0; i < 4; i++){
         _samplerUnits[i] = [[SamplerUnit alloc] init];
         [_samplerUnits[i] setDelagate:self];
-        _tempBuffersL[i] = malloc(128/*maybe enough*/ * sizeof(float));
-        _tempBuffersR[i] = malloc(128/*maybe enough*/ * sizeof(float));
     }
     
     _dryVolume = 0.0f;
@@ -170,6 +170,7 @@
 }
 
 -(void)processLeft:(float *)leftBuf right:(float *)rightBuf samples:(UInt32)numSamples{
+    if (numSamples > DSPMaxCallbackFrames) return;
     
     Boolean isPlaying = NO;
     

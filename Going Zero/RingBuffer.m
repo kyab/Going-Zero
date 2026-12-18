@@ -10,6 +10,10 @@
 #import "mach/mach.h"
 
 @implementation RingBuffer
+-(void)setSamplingRate:(double)samplingRate{
+    // The device rate is not the ring's time base.
+}
+
 - (id)init{
 //    NSLog(@"RingBuffer initialize");
     self = [super init];
@@ -408,16 +412,13 @@
 
 
 -(void)follow{
-    
-    if (0 > (SInt32)_recordFrame - _minOffsetFrame){
-        _playFrame = [self frames] - (_minOffsetFrame - _recordFrame);
-        _dryFrame = _playFrame;
-        
-    }else{
-        _playFrame = _recordFrame - _minOffsetFrame;
-        _dryFrame = _playFrame;
-    }
-//    NSLog(@"frames = %u, w = %u, r = %u", [self frames], _recordFrame, _playFrame);
+    [self followWithOffset:_minOffsetFrame];
+}
+
+-(void)followWithOffset:(UInt32)offset{
+    UInt32 record = _recordFrame;
+    _playFrame = record < offset ? [self frames] - (offset - record) : record - offset;
+    _dryFrame = _playFrame;
 }
 
 -(UInt32)frames{

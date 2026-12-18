@@ -43,9 +43,7 @@ void IIR_HPF(float fc, float Q, float *a, float *b){
 
 - (void)processFromLeft:(float *)leftPtr right:(float *)rightPtr samples:(UInt32)sampleNum{
     
-    int fs = 44100;
-    
-    float fc = _fc / fs;
+    float fc = _fc / DSPBaselineSampleRate;
 //    float Q = 1.0/sqrt(2.0);
     float Q = 5.0;
     int I = 2;

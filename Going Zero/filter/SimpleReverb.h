@@ -17,6 +17,7 @@ NS_ASSUME_NONNULL_BEGIN
 }
 
 -(void)setBypass:(Boolean)bypass;
+-(void)setSamplingRate:(double)samplingRate;
 -(void)processLeft:(float *)leftBuf right:(float *)rightBuf samples:(UInt32)numSamples;
 @end
 

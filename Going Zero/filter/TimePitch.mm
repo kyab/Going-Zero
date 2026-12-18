@@ -7,6 +7,7 @@
 //
 
 #import "TimePitch.h"
+#import "DSPBaseline.h"
 
 // Including external header with supressing warnings.
 #pragma clang diagnostic push
@@ -18,22 +19,14 @@
     signalsmith::stretch::SignalsmithStretch<float> _stretch;
 }
 
+-(void)setSamplingRate:(double)samplingRate{}
+
 -(id)init{
     self = [super init];
     _pitchShift = 0.0f;
     _timeStretch = 1.0f;
     
-    _stretch.presetDefault(2, 44100);
-    
-    {
-        int block = _stretch.blockSamples();
-        int interval = _stretch.intervalSamples();
-        int inputLatency = _stretch.inputLatency();
-        int outputLatency = _stretch.outputLatency();
-        NSLog(@"Signalsmith-Stretch(Default) : block size = %d, interval = %d, inputLatency=%d, outputLatency=%d", block, interval, inputLatency, outputLatency);
-    }
-    
-    _stretch.configure(2, 5292/2, 1323);    //Not bad quality with acceptable latency.
+    _stretch.configure(2, DSPBaselineFrames(2646), DSPBaselineFrames(1323));
     {
         int block = _stretch.blockSamples();
         int interval = _stretch.intervalSamples();

@@ -8,9 +8,11 @@
 
 #import <Foundation/Foundation.h>
 
+#import "DSPBaseline.h"
+
 NS_ASSUME_NONNULL_BEGIN
 
-#define FADE_SAMPLE_NUM 50 // around 1ms fade
+#define FADE_SAMPLE_NUM DSPBaselineFrames(50) // Around 1 ms.
 
 // Inline functions for single sample processing (low overhead)
 static inline void inlineFadeInSingleSample(float *left, float *right,
@@ -38,6 +40,7 @@ static inline void inlineFadeOutSingleSample(float *left, float *right,
 }
 
 -(void)startFadeIn;
+-(void)setSamplingRate:(double)samplingRate;
 -(void)processLeft:(float *)leftBuf right:(float *)rightBuf samples:(UInt32)numSamples;
 
 @end
@@ -47,6 +50,7 @@ static inline void inlineFadeOutSingleSample(float *left, float *right,
 }
 
 -(void)startFadeOut;
+-(void)setSamplingRate:(double)samplingRate;
 -(void)startFadeOutWithSampleNum:(UInt32)sampleNum;
 -(void)processLeft:(float *)leftBuf right:(float *)rightBuf samples:(UInt32)numSamples;
 

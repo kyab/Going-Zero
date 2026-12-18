@@ -52,8 +52,8 @@ NS_ASSUME_NONNULL_BEGIN
 
 @interface Sampler : NSObject<SamplerUnitDelegate>{
     SamplerUnit *_samplerUnits[4];
-    float *_tempBuffersL[4];
-    float *_tempBuffersR[4];
+    float _tempBuffersL[4][DSPMaxCallbackFrames];
+    float _tempBuffersR[4][DSPMaxCallbackFrames];
     id<SamplerDelegate> _delegate;
     
     float _dryVolume;
@@ -66,6 +66,7 @@ NS_ASSUME_NONNULL_BEGIN
 -(void)clear:(UInt32) index;
 -(UInt32)state:(UInt32) index;
 -(void)exit;
+-(void)setSamplingRate:(double)samplingRate;
 -(void)processLeft:(float *)leftBuf right:(float *)rightBuf samples:(UInt32)numSamples;
 -(void)setDelegate:(id<SamplerDelegate>)delegate;
 -(void)samplerUnitStateChanged:(id)samplerUnit;

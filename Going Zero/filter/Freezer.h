@@ -43,6 +43,7 @@ NS_ASSUME_NONNULL_BEGIN
 @property (nonatomic, readonly) BOOL active;
 
 -(void)setActive:(Boolean)active;
+-(void)setSamplingRate:(double)samplingRate;
 -(void)setGrainSize:(unsigned int)grainSize;
 -(void)processLeft:(float *)leftBuf right:(float *)rightBuf samples:(UInt32)numSamples;
 

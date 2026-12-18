@@ -16,7 +16,7 @@ NS_ASSUME_NONNULL_BEGIN
     RingBuffer *_ring;
     MiniFaderIn *_faderIn;
     
-    int _n;
+    UInt64 _n;
     
     float _depth;
     float _freq;
@@ -25,6 +25,7 @@ NS_ASSUME_NONNULL_BEGIN
 }
 
 -(void)setBypass:(Boolean)bypass;
+-(void)setSamplingRate:(double)samplingRate;
 -(void)processLeft:(float *)leftBuf right:(float *)rightBuf samples:(UInt32)numSamples;
 
 -(void)setDepth:(float)depth;

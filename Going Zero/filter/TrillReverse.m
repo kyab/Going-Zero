@@ -10,6 +10,8 @@
 
 @implementation TrillReverse
 
+-(void)setSamplingRate:(double)samplingRate{}
+
 - (id)init{
     self = [super init];
     _ring = [[RingBuffer alloc] init];
@@ -50,6 +52,10 @@
     float *dstR = [_ring writePtrRight];
     
     
+    // Round once so the integer fade trigger also works for fractional frame lengths.
+    const SInt32 durationFrames = (SInt32)fmax(1.0, round(_durationSec * DSPBaselineSampleRate));
+    const SInt32 fadeOutStart = MAX(0, durationFrames - FADE_SAMPLE_NUM);
+
     //process
     for (int i = 0; i < numSamples; i++){
         
@@ -63,9 +69,12 @@
         }
         leftBuf[i] = [_ring readPtrLeft][0];
         rightBuf[i] = [_ring readPtrRight][0];
+        if (_count == fadeOutStart){
+            [_miniFadeOut startFadeOut];
+        }
         if (_forward){
             [_ring advanceReadPtrSample:1];
-            if (_count > 44100 * _durationSec - FADE_SAMPLE_NUM){
+            if (_count >= fadeOutStart){
                 [_miniFadeOut processLeft:&leftBuf[i] right:&rightBuf[i] samples:1];
             }
             
@@ -78,17 +87,13 @@
             if (_count < FADE_SAMPLE_NUM){
                 [_miniFadeIn processLeft:&leftBuf[i] right:&rightBuf[i] samples:1];
             }
-            if (_count >  44100 * _durationSec - FADE_SAMPLE_NUM){
+            if (_count >= fadeOutStart){
                 [_miniFadeOut processLeft:&leftBuf[i] right:&rightBuf[i] samples:1];
             }
         }
         
-        if (_count == 44100 * _durationSec - FADE_SAMPLE_NUM){
-            [_miniFadeOut startFadeOut];
-        }
-        
         _count++;
-        if (_count >= _durationSec * 44100){
+        if (_count >= durationFrames){
             if(_forward){
                 NSLog(@"now reverse");
                 _forward = NO;

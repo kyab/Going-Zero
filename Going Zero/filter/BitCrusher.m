@@ -7,8 +7,11 @@
 //
 
 #import "BitCrusher.h"
+#import "DSPBaseline.h"
 
 @implementation BitCrusher
+
+-(void)setSamplingRate:(double)samplingRate{}
 
 -(id)init{
     self = [super init];
@@ -19,6 +22,7 @@
 
 -(void)setActive:(Boolean)active{
     if (active){
+        if (_bypass) _holdPhase = 0;
         _bypass = NO;
     }else{
         _bypass = YES;
@@ -27,31 +31,19 @@
 
 -(void)processLeft:(float *)leftBuf right:(float *)rightBuf samples:(UInt32)numSamples{
     if (_bypass) return;
-    
-    int factor = 16;
-    
-    for(int i = 0; i < numSamples; i=i+8){
-        float before = leftBuf[i];
-        float pre = before * factor;
-        pre += rand() / (RAND_MAX+1) * factor;
-        pre = (SInt32)round(pre);
-        pre = pre / factor;
-        
-        for ( int j = 0; j < 8; j++){
-            leftBuf[i + j] = pre;
+
+    const float factor = 16.0f;
+    // Alternate integer hold lengths so the average hold stays 8/44100 s.
+    for (UInt32 i = 0; i < numSamples; i++){
+        if (_holdPhase <= 0){
+            _heldLeft = roundf(leftBuf[i] * factor) / factor;
+            _heldRight = roundf(rightBuf[i] * factor) / factor;
+            _holdPhase += 8 * DSPBaselineSampleRate;
         }
-        
-        before = rightBuf[i];
-        pre = before * factor;
-        pre += rand() / (RAND_MAX+1) * factor;
-        pre = (SInt32)round(pre);
-        pre = pre / factor;
-        
-        for ( int j = 0; j < 8; j++){
-            rightBuf[i + j] = pre;
-        }
+        leftBuf[i] = _heldLeft;
+        rightBuf[i] = _heldRight;
+        _holdPhase -= DSPLegacySampleRate;
     }
-    
 }
 
 @end

@@ -18,6 +18,10 @@
     signalsmith::stretch::SignalsmithStretch<float> _stretch;
 }
 
+static constexpr double kNormalizedTonalityLimit = 8000.0 / (double)DSPBaselineSampleRate;
+
+-(void)setSamplingRate:(double)samplingRate{}
+
 -(id)init{
     
     self = [super init];
@@ -25,8 +29,7 @@
     _ring = [[RingBuffer alloc] init];
     [_ring setMinOffset:0];
     
-    _stretch.configure(2, 1024, 256);   // smaller block size for smaller latency.
-    _stretch.configure(2, 2048, 512);    //smaller block size for smaller latency.
+    _stretch.configure(2, DSPBaselineFrames(2048), DSPBaselineFrames(512));
    {
         int block = _stretch.blockSamples();
         int interval = _stretch.intervalSamples();
@@ -41,12 +44,12 @@
 -(void)setTranspose:(float)pitchShift{
     _pitchShift = pitchShift;
     NSLog(@"Melodizer: setTranspose:%f", _pitchShift);
-    _stretch.setTransposeSemitones(_pitchShift ,8000/44100.0);
+    _stretch.setTransposeSemitones(_pitchShift, kNormalizedTonalityLimit);
 
 }
 -(void)stopTranspose{
     _pitchShift = 0.0f;
-    _stretch.setTransposeSemitones(0.0, 8000/44100.0);
+    _stretch.setTransposeSemitones(0.0, kNormalizedTonalityLimit);
 }
 
 

@@ -75,6 +75,7 @@ NS_ASSUME_NONNULL_BEGIN
 }
 
 -(void)start;
+-(void)setSamplingRate:(double)samplingRate;
 -(void)setBeatTracker:(BeatTracker *)beatTracker;
 -(void)processLeft:(float *)leftBuf right:(float *)rightBuf samples:(UInt32)numSamples;
     
