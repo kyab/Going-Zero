@@ -13,7 +13,9 @@ NS_ASSUME_NONNULL_BEGIN
 @interface BeatTracker : NSObject{
 }
 
--(float)pastBeatRelativeSec;    //nagative
+// Start a new analysis timeline, even when the rate is unchanged. The audio callback must be stopped.
+-(void)setSamplingRate:(double)samplingRate;
+-(float)pastBeatRelativeSec;
 -(float)estimatedNextBeatRelativeSec;
 -(float)beatDurationSec;
 -(Boolean)offBeat;

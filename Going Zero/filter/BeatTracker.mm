@@ -1,5 +1,5 @@
 //
-//  BeatTracker.m
+//  BeatTracker.mm
 //  Going Zero
 //
 //  Created by koji on 2023/08/04.
@@ -7,9 +7,17 @@
 //
 
 #import "BeatTracker.h"
+#import "DSPBaseline.h"
+#import <AudioToolbox/AudioToolbox.h>
 
-#include <vector>
 #include <algorithm>
+#include <array>
+#include <atomic>
+#include <cmath>
+#include <deque>
+#include <limits>
+#include <memory>
+#include <vector>
 
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wdocumentation"
@@ -25,275 +33,324 @@
 
 using namespace essentia;
 
-@implementation BeatTracker{
-    streaming::Algorithm *_intBeatTracker;
-    streaming::VectorInput<Real> _vecInput;
-    scheduler::Network *_network;
-    std::vector<Real> _audioFragment;
-    std::vector<Real> _audioPool;
-    Pool _pool;
-    
-    std::vector<Real> _finalTicks;
-    UInt64 _processedSample;
-    UInt64 _currentSample;
-    
-    dispatch_queue_t _beatTrackerQueue;
-    
-    Boolean _asyncInProgress;
-    float _beatDuration;
-    float _prevBeatDuration;
-    float _prevLastTick;    // [sec]
-    Boolean _flipped;    //拍子がひっくり返っているか
+namespace {
+constexpr size_t kAnalysisRate = 44100; // BeatTrackerMultiFeature requires 44.1 kHz.
+constexpr size_t kFirstWindow = 3 * kAnalysisRate;
+constexpr size_t kSecondWindow = 5 * kAnalysisRate;
+constexpr size_t kRollingWindow = 11 * kAnalysisRate;
+constexpr size_t kWindowAdvance = 5 * kAnalysisRate;
+constexpr size_t kBeatCount = 9;
+constexpr float kDefaultBeatDuration = 0.5f;
+constexpr char kTickKey[] = "rhythm.ticks";
+
+// A temporarily empty batch marks a pause, not the end of the audio stream.
+constexpr OSStatus kNeedMoreAnalysisInput = 'btmp';
+
+struct AnalysisInput {
+    float *next;
+    size_t remaining;
+};
+
+OSStatus supplyAnalysisInput(AudioConverterRef, UInt32 *packets, AudioBufferList *buffers,
+                             AudioStreamPacketDescription **, void *context){
+    auto &input = *static_cast<AnalysisInput *>(context);
+    *packets = static_cast<UInt32>(std::min<size_t>(*packets, input.remaining));
+    buffers->mNumberBuffers = 1;
+    buffers->mBuffers[0] = {1, *packets * static_cast<UInt32>(sizeof(float)), input.next};
+    input.next += *packets;
+    input.remaining -= *packets;
+    return *packets ? noErr : kNeedMoreAnalysisInput;
 }
 
--(id)init{
+AudioStreamBasicDescription monoFloatPCM(double rate){
+    AudioStreamBasicDescription format{};
+    format.mSampleRate = rate;
+    format.mFormatID = kAudioFormatLinearPCM;
+    format.mFormatFlags = kAudioFormatFlagsNativeFloatPacked;
+    format.mBytesPerPacket = sizeof(float);
+    format.mFramesPerPacket = 1;
+    format.mBytesPerFrame = sizeof(float);
+    format.mChannelsPerFrame = 1;
+    format.mBitsPerChannel = 32;
+    return format;
+}
+}
+
+@implementation BeatTracker {
+    dispatch_queue_t _beatTrackerQueue;
+    Pool _pool;
+    std::vector<Real> _analysisWindow;
+    std::unique_ptr<scheduler::Network> _network;
+    AudioConverterRef _converter;
+
+    double _samplingRate;
+    UInt64 _currentNativeFrame;
+    std::vector<float> _pendingMono;
+
+    // The callback hands off a batch by swapping buffers. The queue releases it
+    // and publishes the next batch size by clearing _analysisPending.
+    std::atomic<bool> _analysisPending;
+    std::vector<float> _analysisBatch;
+    size_t _nativeFramesNeeded;
+    bool _analysisAvailable;
+
+    std::vector<Real> _analysisAudio;
+    size_t _nextWindowSize;
+    UInt64 _windowStartFrame;
+    std::deque<double> _recentTicks;
+    double _previousTickSec;
+
+    std::atomic<double> _currentSec;
+    std::atomic<double> _lastBeatSec;
+    std::atomic<float> _beatDuration;
+    std::atomic<unsigned> _flipped;
+}
+
+-(instancetype)init{
     self = [super init];
-    
-    if (!essentia::isInitialized()){
-        essentia::init();
+    if (!self){
+        return nil;
     }
-    
-    _audioFragment.reserve(44100*20);
-    
-    streaming::AlgorithmFactory &factory = streaming::AlgorithmFactory::instance();
-    _intBeatTracker = factory.create("BeatTrackerMultiFeature");
-    _vecInput.setVector(&_audioFragment);
-    
-    _vecInput >> _intBeatTracker->input("signal");
-    _intBeatTracker->output("ticks") >> PC(_pool, "rhythm.ticks");
-    _intBeatTracker->output("confidence") >> streaming::NOWHERE;
-    
-    _network = new scheduler::Network(&_vecInput);
-    _network->runPrepare();
-    
-    _processedSample = 0;
-    _currentSample = 0;
-    
-    
+
+    static dispatch_once_t initToken;
+    dispatch_once(&initToken, ^{
+        if (!essentia::isInitialized()){
+            essentia::init();
+        }
+    });
+
     _beatTrackerQueue = dispatch_queue_create("beatTrackerQueue", DISPATCH_QUEUE_SERIAL);
-    _asyncInProgress = false;
-    _beatDuration = 0.5f;
-    _prevBeatDuration = 0.0f;
-    _prevLastTick = 0.0f;
-     
-    _flipped = false;
-    
+    _analysisWindow.reserve(kRollingWindow);
+    auto *input = new streaming::VectorInput<Real>;
+    input->setVector(&_analysisWindow);
+    auto *tracker = streaming::AlgorithmFactory::instance().create("BeatTrackerMultiFeature");
+    *input >> tracker->input("signal");
+    tracker->output("ticks") >> PC(_pool, kTickKey);
+    tracker->output("confidence") >> streaming::NOWHERE;
+    _network = std::make_unique<scheduler::Network>(input);
+    _network->runPrepare();
+
+    [self setSamplingRate:DSPBaselineSampleRate];
     return self;
 }
 
--(void)update{
-    if (_finalTicks.size() < 9){
-        _beatDuration = 0.5f;
-        return;
+-(void)dealloc{
+    if (_converter){
+        AudioConverterDispose(_converter);
     }
-    
-    _prevBeatDuration = _beatDuration;
-    
-    Real sum = 0.0f;
-    for (size_t i = _finalTicks.size()-9; i < _finalTicks.size()-1 ; i++){
-        sum += _finalTicks[i+1] - _finalTicks[i];
+}
+
+-(void)setSamplingRate:(double)samplingRate{
+    if (!std::isfinite(samplingRate) || samplingRate <= 0.0){
+        samplingRate = DSPBaselineSampleRate;
     }
-    _beatDuration = sum/8.0f;
-    
-//    NSLog(@"updated. %lu beats. BPM = %.2f, duration = %f[sec]", _finalTicks.size(), 60.0f/_beatDuration, _beatDuration);
-    
-    // off-beat detection
-    if (_prevBeatDuration >= 0.1){
-        float durationChange = fabs(_beatDuration - _prevBeatDuration);
-        if ( durationChange <= 0.1){
-            Real lastTick = _finalTicks[_finalTicks.size() - 1];
-            Real nextBeatCandidate = _prevLastTick;
-            while( nextBeatCandidate < lastTick){
-                nextBeatCandidate += _beatDuration;
-            }
-            float delta = nextBeatCandidate - lastTick;
-            if (0.4 <= delta/_beatDuration && delta/_beatDuration <= 0.6 ){
-                NSLog(@"Flipped");
-                _flipped = !_flipped;
-            }else{
-//                NSLog(@"Just Fixed");
-//                _flipped = false;
-            }
-        }else{
-            NSLog(@"Jumped");
-            _flipped = false;
+
+    // The callback is stopped. Drain queued work before resetting the timeline so
+    // no job from the old pipeline can publish into the new one.
+    dispatch_sync(_beatTrackerQueue, ^{
+        _samplingRate = samplingRate;
+        _currentNativeFrame = 0;
+        _pendingMono.clear();
+        _analysisBatch.clear();
+        const auto capacity = static_cast<size_t>(std::ceil(20 * samplingRate));
+        _pendingMono.reserve(capacity);
+        _analysisBatch.reserve(capacity);
+        _analysisPending.store(false, std::memory_order_relaxed);
+
+        if (_converter){
+            AudioConverterDispose(_converter);
+            _converter = nullptr;
         }
-    }
-    
-    _prevLastTick = _finalTicks[_finalTicks.size()-1];
-    
+        _analysisAvailable = true;
+        if (samplingRate != kAnalysisRate){
+            const auto from = monoFloatPCM(samplingRate);
+            const auto to = monoFloatPCM(kAnalysisRate);
+            OSStatus status = AudioConverterNew(&from, &to, &_converter);
+            if (status == noErr){
+                // Normal priming reads ahead rather than shifting the output timeline.
+                const UInt32 prime = kConverterPrimeMethod_Normal;
+                status = AudioConverterSetProperty(_converter, kAudioConverterPrimeMethod, sizeof(prime), &prime);
+            }
+            if (status != noErr){
+                NSLog(@"BeatTracker could not configure the sample rate converter: %d", status);
+                _analysisAvailable = false;
+            }
+        }
+
+        _analysisAudio.clear();
+        _analysisWindow.clear();
+        _network->reset();
+        _pool.remove(kTickKey);
+        _nextWindowSize = kFirstWindow;
+        _nativeFramesNeeded = static_cast<size_t>(std::ceil(3 * samplingRate));
+        _windowStartFrame = 0;
+        _recentTicks.clear();
+        _previousTickSec = 0.0;
+        _currentSec.store(0.0, std::memory_order_relaxed);
+        _lastBeatSec.store(std::numeric_limits<double>::quiet_NaN(), std::memory_order_relaxed);
+        _beatDuration.store(kDefaultBeatDuration, std::memory_order_relaxed);
+        _flipped.store(0, std::memory_order_relaxed);
+    });
 }
 
 -(float)beatDurationSec{
-    return _beatDuration;
+    return _beatDuration.load(std::memory_order_relaxed);
 }
 
 -(float)BPM{
-    return 60.0f/_beatDuration;
+    return 60.0f / [self beatDurationSec];
 }
 
 -(Boolean)offBeat{
-    return _flipped;
+    return _flipped.load(std::memory_order_relaxed) != 0;
 }
 
 -(void)flipOffBeat{
-    _flipped = !_flipped;
+    _flipped.fetch_xor(1, std::memory_order_relaxed);
+}
+
+-(double)elapsedBeatSecWithDuration:(double)duration{
+    double lastBeat = _lastBeatSec.load(std::memory_order_acquire);
+    if (!std::isfinite(lastBeat)){
+        return 0.0;
+    }
+    if ([self offBeat]){
+        lastBeat -= duration / 2.0;
+    }
+    const double phase = std::fmod(_currentSec.load(std::memory_order_relaxed) - lastBeat, duration);
+    return phase < 0.0 ? phase + duration : phase;
 }
 
 -(float)pastBeatRelativeSec{
-    if (_finalTicks.empty()){
-        return 0.0f;
-    }
-
-    Real lastBeatSec = _finalTicks[_finalTicks.size()-1];
-    if (_flipped){
-        lastBeatSec -= _beatDuration/2.0f;
-    }
-    Real previousBeatSec = lastBeatSec;
-    while(previousBeatSec + _beatDuration < _currentSample/(Real)44100.0){
-        previousBeatSec += _beatDuration;
-    }
-    
-    return -1.0*(_currentSample / 44100.0f - previousBeatSec);
+    return static_cast<float>(-[self elapsedBeatSecWithDuration:[self beatDurationSec]]);
 }
 
 -(float)estimatedNextBeatRelativeSec{
-    if (_finalTicks.empty()){
-        return 0.0f;
+    const double duration = [self beatDurationSec];
+    const double elapsed = [self elapsedBeatSecWithDuration:duration];
+    return elapsed == 0.0 ? 0.0f : static_cast<float>(duration - elapsed);
+}
+
+-(BOOL)appendAnalysisBatch{
+    if (!_converter){
+        _analysisAudio.insert(_analysisAudio.end(), _analysisBatch.begin(), _analysisBatch.end());
+        return YES;
     }
-    
-    Real lastBeatSec = _finalTicks[_finalTicks.size()-1];
-    if (_flipped){
-        lastBeatSec -= _beatDuration/2.0f;
+
+    // Keep the converter continuous across batches and overlapping windows.
+    // Normal priming waits for future input but puts frame zero at the input origin.
+    std::array<float, 4096> output;
+    AnalysisInput input{_analysisBatch.data(), _analysisBatch.size()};
+    for (;;){
+        UInt32 frames = output.size();
+        AudioBufferList buffers = {1, {{1, sizeof(output), output.data()}}};
+        OSStatus status = AudioConverterFillComplexBuffer(_converter, supplyAnalysisInput,
+                                                          &input, &frames, &buffers, nullptr);
+        if (status != noErr && status != kNeedMoreAnalysisInput){
+            NSLog(@"BeatTracker sample rate conversion failed: %d", status);
+            return NO;
+        }
+        _analysisAudio.insert(_analysisAudio.end(), output.begin(), output.begin() + frames);
+        if (status == kNeedMoreAnalysisInput){
+            return YES;
+        }
+        if (!frames){
+            NSLog(@"BeatTracker sample rate conversion made no progress");
+            return NO;
+        }
     }
-    Real nextBeatSec = lastBeatSec;
-    while(nextBeatSec  < _currentSample/(Real)44100.0){
-        nextBeatSec += _beatDuration;
+}
+
+-(void)analyzeWindow{
+    const bool rolling = _nextWindowSize == kRollingWindow;
+    _analysisWindow.assign(_analysisAudio.begin(), _analysisAudio.begin() + _nextWindowSize);
+    while (_network->runStep()){
     }
-    
-    return nextBeatSec - _currentSample / 44100.0f;
+
+    if (_nextWindowSize == kSecondWindow){
+        _recentTicks.clear();
+    }
+    if (_pool.contains<std::vector<Real>>(kTickKey)){
+        const double startSec = static_cast<double>(_windowStartFrame) / kAnalysisRate;
+        const double firstTick = rolling ? 5.0 : 0.0;
+        const double endTick = rolling ? 10.0 : static_cast<double>(_nextWindowSize) / kAnalysisRate;
+        // The middle five seconds of each rolling window are contiguous and do
+        // not overlap. Keep the remaining audio as context for the next window.
+        for (Real tick : _pool.value<std::vector<Real>>(kTickKey)){
+            if (tick >= firstTick && tick < endTick){
+                const double tickSec = startSec + tick;
+                if (_recentTicks.empty() || tickSec > _recentTicks.back()){
+                    _recentTicks.push_back(tickSec);
+                    if (_recentTicks.size() > kBeatCount){
+                        _recentTicks.pop_front();
+                    }
+                }
+            }
+        }
+    }
+    _network->reset();
+    _pool.remove(kTickKey);
+
+    float duration = kDefaultBeatDuration;
+    const double lastTick = _recentTicks.empty() ? std::numeric_limits<double>::quiet_NaN() : _recentTicks.back();
+    if (_recentTicks.size() == kBeatCount){
+        duration = static_cast<float>((lastTick - _recentTicks.front()) / (kBeatCount - 1));
+        if (std::abs(duration - [self beatDurationSec]) > 0.1f){
+            _flipped.store(0, std::memory_order_relaxed);
+        }else{
+            const double phase = std::abs(std::remainder(lastTick - _previousTickSec, duration)) / duration;
+            if (phase >= 0.4){
+                [self flipOffBeat];
+            }
+        }
+        _previousTickSec = lastTick;
+    }
+    _beatDuration.store(duration, std::memory_order_relaxed);
+    _lastBeatSec.store(lastTick, std::memory_order_release);
+
+    if (rolling){
+        _analysisAudio.erase(_analysisAudio.begin(), _analysisAudio.begin() + kWindowAdvance);
+        _windowStartFrame += kWindowAdvance;
+    }else{
+        _nextWindowSize = _nextWindowSize == kFirstWindow ? kSecondWindow : kRollingWindow;
+    }
+}
+
+-(void)analyzeBatch{
+    _analysisAvailable = [self appendAnalysisBatch];
+    _analysisBatch.clear();
+    if (_analysisAvailable){
+        while (_analysisAudio.size() >= _nextWindowSize){
+            [self analyzeWindow];
+        }
+
+        // Base the next handoff on actual output, not on how many native frames
+        // should have converted. Any sinc lookahead is made up with more input.
+        const size_t missingFrames = _nextWindowSize - _analysisAudio.size();
+        _nativeFramesNeeded = static_cast<size_t>(std::ceil(missingFrames * _samplingRate / kAnalysisRate));
+    }
+    _analysisPending.store(false, std::memory_order_release);
 }
 
 -(void)processLeft:(float *)leftBuf right:(float *)rightBuf samples:(UInt32)numSamples{
-    static Boolean earlyBird = NO;
+    _currentNativeFrame += numSamples;
+    _currentSec.store(_currentNativeFrame / _samplingRate, std::memory_order_relaxed);
 
-    if (!_asyncInProgress){
-        
-        for (UInt32 i = 0 ; i < numSamples ; i++){
-            _audioFragment.push_back((leftBuf[i] + rightBuf[i])/2.0);
-        }
-                
-        if (_processedSample == 0){
-            if (_audioFragment.size() >= 3 * 44100){
-                NSLog(@"earlyBird dispatching..");
-                dispatch_async(_beatTrackerQueue, ^{
-                    NSLog(@"earlyBird dispatched");
-                    while(_network->runStep()){
-                        ;
-                    }
-                    
-                    NSLog(@"runStep done %f[sec]", _currentSample/44100.0f);
-                    if(_pool.contains<std::vector<Real>>("rhythm.ticks")){
-                        std::vector<Real> ticks = _pool.value<std::vector<Real>>("rhythm.ticks");
-                        for (int i = 0 ; i < ticks.size() ; i++){
-                            _finalTicks.push_back(ticks[i]);
-                        }
-                    }
-                    
-                    _vecInput.reset();
-                    _intBeatTracker->reset();
-                    _pool.remove("rhythm.ticks");
-                    
-                    _processedSample = _audioFragment.size();
-                    earlyBird = YES;
-                    std::copy(_audioPool.cbegin(), _audioPool.cend(), std::back_inserter(_audioFragment));
-                    _audioPool.clear();
-                    _asyncInProgress = false;
-                    [self update];
-                });
-                _asyncInProgress = true;
-                NSLog(@"dispatched early %f[sec]", _currentSample/44100.0f );
-                
-            }
-            
-        } else if (earlyBird){
-            if (_audioFragment.size() >= 5 * 44100){
-                
-                dispatch_async(_beatTrackerQueue, ^{
-                    while(_network->runStep()){
-                        ;
-                    }
-                    
-                    NSLog(@"runStep done %f[sec]", _currentSample/44100.0f);
-                    _finalTicks.clear();
-                    if(_pool.contains<std::vector<Real>>("rhythm.ticks")){
-                        std::vector<Real> ticks = _pool.value<std::vector<Real>>("rhythm.ticks");
-                        for (int i = 0 ; i < ticks.size() ; i++){
-                            _finalTicks.push_back(ticks[i]);
-                        }
-                    }
-                    
-                    _vecInput.reset();
-                    _intBeatTracker->reset();
-                    _pool.remove("rhythm.ticks");
-                    
-                    _processedSample = _audioFragment.size();
-                    earlyBird = NO;
-                    std::copy(_audioPool.cbegin(), _audioPool.cend(), std::back_inserter(_audioFragment));
-                    _audioPool.clear();
-                    _asyncInProgress = false;
-                    [self update];
-                });
-                _asyncInProgress = true;
-                NSLog(@"dispatched 5sec %f[sec]", _currentSample/44100.0f );
-                
-            }
-        }else{
-            if (_audioFragment.size() >= 11 * 44100){
-                
-                dispatch_async(_beatTrackerQueue, ^{
-                    while(_network->runStep()){
-                        ;
-                    }
-//                    NSLog(@"runStep done 11 %f[sec]", _currentSample/44100.0f);
-                    if(_pool.contains<std::vector<Real>>("rhythm.ticks")){
-                        std::vector<Real> ticks = _pool.value<std::vector<Real>>("rhythm.ticks");
-                        for (int i = 0 ; i < ticks.size() ; i++){
-                            Real tick = ticks[i];
-                            if (5.0 <= tick && tick <= 10.0 ){
-                                _finalTicks.push_back(_processedSample/44100.0 + tick - 5.0);
-                            }
-                        }
-                    }
-                    
-                    _vecInput.reset();
-                    _intBeatTracker->reset();
-                    _pool.remove("rhythm.ticks");
-                    
-                    std::shift_left(_audioFragment.begin(), _audioFragment.end() ,44100 * 5);
-                    _audioFragment.erase(_audioFragment.cbegin()+44100*6, _audioFragment.cend());
-                    std::copy(_audioPool.cbegin(), _audioPool.cend(), std::back_inserter(_audioFragment));
-                    _audioPool.clear();
-                    
-                    _processedSample += 44100*5;
-                    _asyncInProgress = false;
-
-                    [self update];
-                    
-                });
-                _asyncInProgress = true;
-//                NSLog(@"dispatched %f[sec]", _currentSample/44100.0f );
-            }
-            
-        }
-    }else{
-        for (UInt32 i = 0 ; i < numSamples ; i++){
-            _audioPool.push_back((leftBuf[i] + rightBuf[i])/2.0);
-        }
+    const bool analysisPending = _analysisPending.load(std::memory_order_acquire);
+    if (!analysisPending && !_analysisAvailable){
+        _pendingMono.clear();
+        return;
     }
-    
-    _currentSample += numSamples;
-
+    for (UInt32 i = 0; i < numSamples; ++i){
+        _pendingMono.push_back((leftBuf[i] + rightBuf[i]) * 0.5f);
+    }
+    if (!analysisPending && _pendingMono.size() >= _nativeFramesNeeded){
+        _pendingMono.swap(_analysisBatch);
+        _analysisPending.store(true, std::memory_order_relaxed);
+        dispatch_async(_beatTrackerQueue, ^{
+            [self analyzeBatch];
+        });
+    }
 }
 
 @end
