@@ -1,7 +1,7 @@
 # Uncomment the next line to define a global platform for your project
 # platform :ios, '9.0'
 
-platform :osx, '11.3'
+platform :osx, '14.4'
 
 
 # workaround for link error. ref : https://stackoverflow.com/questions/75574268/missing-file-libarclite-iphoneos-a-xcode-14-3/75920796#75920796
@@ -9,7 +9,7 @@ post_install do |installer|
   installer.generated_projects.each do |project|
     project.targets.each do |target|
       target.build_configurations.each do |config|
-        config.build_settings['MACOSX_DEPLOYMENT_TARGET'] = '11.3'
+        config.build_settings['MACOSX_DEPLOYMENT_TARGET'] = '14.4'
       end
     end
   end

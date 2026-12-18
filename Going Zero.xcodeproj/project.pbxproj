@@ -21,6 +21,7 @@
 		0CD1AAB12B578CCF00321B2B /* MiscController.m in Sources */ = {isa = PBXBuildFile; fileRef = 0CD1AAAF2B578CCF00321B2B /* MiscController.m */; };
 		0CD1AAB22B578CCF00321B2B /* MiscController.xib in Resources */ = {isa = PBXBuildFile; fileRef = 0CD1AAB02B578CCF00321B2B /* MiscController.xib */; };
 		30D150BBE4D286CC7E0FB130 /* Pods_Going_Zero.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = BF8F06F4F560999564F14CDB /* Pods_Going_Zero.framework */; };
+		7D1532662D9B4F0000010001 /* CATAudioEngine.m in Sources */ = {isa = PBXBuildFile; fileRef = 7D1532662D9B4F0000010003 /* CATAudioEngine.m */; };
 		EB18F7712666535A00EB0E73 /* MiniFader.m in Sources */ = {isa = PBXBuildFile; fileRef = EB18F7702666535A00EB0E73 /* MiniFader.m */; };
 		EB18F7742669077E00EB0E73 /* WaveView.m in Sources */ = {isa = PBXBuildFile; fileRef = EB18F7732669077E00EB0E73 /* WaveView.m */; };
 		EB18F777266907B400EB0E73 /* Viewer.m in Sources */ = {isa = PBXBuildFile; fileRef = EB18F776266907B400EB0E73 /* Viewer.m */; };
@@ -29,7 +30,6 @@
 		EB274C14266B9F69004485FC /* BitCrusherController.m in Sources */ = {isa = PBXBuildFile; fileRef = EB274C12266B9F69004485FC /* BitCrusherController.m */; };
 		EB274C15266B9F69004485FC /* BitCrusherController.xib in Resources */ = {isa = PBXBuildFile; fileRef = EB274C13266B9F69004485FC /* BitCrusherController.xib */; };
 		EB2B97552BBDBF730032BC85 /* MainWindow.m in Sources */ = {isa = PBXBuildFile; fileRef = EB2B97542BBDBF730032BC85 /* MainWindow.m */; };
-		EB36739F2A7BFD73006A2955 /* libessentia.a in Frameworks */ = {isa = PBXBuildFile; fileRef = EB36739E2A7BF7F1006A2955 /* libessentia.a */; };
 		EB3673A32A7C062C006A2955 /* CoreMedia.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = EB3673A22A7C062C006A2955 /* CoreMedia.framework */; };
 		EB3673A52A7C063B006A2955 /* VideoToolbox.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = EB3673A42A7C063B006A2955 /* VideoToolbox.framework */; };
 		EB3673A82A7D3CA0006A2955 /* BeatTracker.mm in Sources */ = {isa = PBXBuildFile; fileRef = EB3673A72A7D3CA0006A2955 /* BeatTracker.mm */; };
@@ -50,7 +50,7 @@
 		EB6E386826623E4B002AADCA /* MainMenu.xib in Resources */ = {isa = PBXBuildFile; fileRef = EB6E386626623E4B002AADCA /* MainMenu.xib */; };
 		EB6E386B26623E4B002AADCA /* main.m in Sources */ = {isa = PBXBuildFile; fileRef = EB6E386A26623E4B002AADCA /* main.m */; };
 		EB6E387426623F2F002AADCA /* AppController.mm in Sources */ = {isa = PBXBuildFile; fileRef = EB6E387326623F2F002AADCA /* AppController.mm */; };
-		EB6E387726623F83002AADCA /* AudioEngine.m in Sources */ = {isa = PBXBuildFile; fileRef = EB6E387626623F83002AADCA /* AudioEngine.m */; };
+		EB6E387726623F83002AADCA /* VADAudioEngine.m in Sources */ = {isa = PBXBuildFile; fileRef = EB6E387626623F83002AADCA /* VADAudioEngine.m */; };
 		EB6E387A26624089002AADCA /* RingBuffer.m in Sources */ = {isa = PBXBuildFile; fileRef = EB6E387926624089002AADCA /* RingBuffer.m */; };
 		EB6E387F266240C1002AADCA /* TurnTableView.m in Sources */ = {isa = PBXBuildFile; fileRef = EB6E387B266240BF002AADCA /* TurnTableView.m */; };
 		EB6E3880266240C1002AADCA /* RingView.m in Sources */ = {isa = PBXBuildFile; fileRef = EB6E387C266240BF002AADCA /* RingView.m */; };
@@ -130,6 +130,9 @@
 		0CD1AAB02B578CCF00321B2B /* MiscController.xib */ = {isa = PBXFileReference; lastKnownFileType = file.xib; path = MiscController.xib; sourceTree = "<group>"; };
 		3636DE1F11DA5B51B887C549 /* Pods-Going Zero.release.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-Going Zero.release.xcconfig"; path = "Target Support Files/Pods-Going Zero/Pods-Going Zero.release.xcconfig"; sourceTree = "<group>"; };
 		60C2A1564451012BB2F274A6 /* Pods-Going Zero.debug.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-Going Zero.debug.xcconfig"; path = "Target Support Files/Pods-Going Zero/Pods-Going Zero.debug.xcconfig"; sourceTree = "<group>"; };
+		7D1532662D9B4F0000010002 /* CATAudioEngine.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = CATAudioEngine.h; sourceTree = "<group>"; };
+		7D1532662D9B4F0000010003 /* CATAudioEngine.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = CATAudioEngine.m; sourceTree = "<group>"; };
+		7D1532662D9B4F0000010004 /* AudioPipeline.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = AudioPipeline.h; sourceTree = "<group>"; };
 		BF8F06F4F560999564F14CDB /* Pods_Going_Zero.framework */ = {isa = PBXFileReference; explicitFileType = wrapper.framework; includeInIndex = 0; path = Pods_Going_Zero.framework; sourceTree = BUILT_PRODUCTS_DIR; };
 		EB18F76F2666535A00EB0E73 /* MiniFader.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = MiniFader.h; sourceTree = "<group>"; };
 		EB18F7702666535A00EB0E73 /* MiniFader.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = MiniFader.m; sourceTree = "<group>"; };
@@ -146,7 +149,6 @@
 		EB274C13266B9F69004485FC /* BitCrusherController.xib */ = {isa = PBXFileReference; lastKnownFileType = file.xib; path = BitCrusherController.xib; sourceTree = "<group>"; };
 		EB2B97532BBDBF730032BC85 /* MainWindow.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = MainWindow.h; sourceTree = "<group>"; };
 		EB2B97542BBDBF730032BC85 /* MainWindow.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = MainWindow.m; sourceTree = "<group>"; };
-		EB36739E2A7BF7F1006A2955 /* libessentia.a */ = {isa = PBXFileReference; lastKnownFileType = archive.ar; name = libessentia.a; path = ../../../../usr/local/lib/libessentia.a; sourceTree = "<group>"; };
 		EB3673A02A7BFD97006A2955 /* libfftw3f.a */ = {isa = PBXFileReference; lastKnownFileType = archive.ar; name = libfftw3f.a; path = ../../../../opt/homebrew/lib/libfftw3f.a; sourceTree = "<group>"; };
 		EB3673A22A7C062C006A2955 /* CoreMedia.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = CoreMedia.framework; path = System/Library/Frameworks/CoreMedia.framework; sourceTree = SDKROOT; };
 		EB3673A42A7C063B006A2955 /* VideoToolbox.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = VideoToolbox.framework; path = System/Library/Frameworks/VideoToolbox.framework; sourceTree = SDKROOT; };
@@ -182,8 +184,8 @@
 		EB6E386C26623E4B002AADCA /* Going_Zero.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Going_Zero.entitlements; sourceTree = "<group>"; };
 		EB6E387226623F2F002AADCA /* AppController.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = AppController.h; sourceTree = "<group>"; };
 		EB6E387326623F2F002AADCA /* AppController.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; path = AppController.mm; sourceTree = "<group>"; };
-		EB6E387526623F83002AADCA /* AudioEngine.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = AudioEngine.h; sourceTree = "<group>"; };
-		EB6E387626623F83002AADCA /* AudioEngine.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = AudioEngine.m; sourceTree = "<group>"; };
+		EB6E387526623F83002AADCA /* VADAudioEngine.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = VADAudioEngine.h; sourceTree = "<group>"; };
+		EB6E387626623F83002AADCA /* VADAudioEngine.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = VADAudioEngine.m; sourceTree = "<group>"; };
 		EB6E387826624088002AADCA /* RingBuffer.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = RingBuffer.h; sourceTree = "<group>"; };
 		EB6E387926624089002AADCA /* RingBuffer.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = RingBuffer.m; sourceTree = "<group>"; };
 		EB6E387B266240BF002AADCA /* TurnTableView.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = TurnTableView.m; sourceTree = "<group>"; };
@@ -291,7 +293,6 @@
 				EBDA9A7327488DC600836273 /* Security.framework in Frameworks */,
 				EBDA9A7127488DA400836273 /* CFNetwork.framework in Frameworks */,
 				EB379115276F4B9F00AC37D0 /* AudioToolbox.framework in Frameworks */,
-				EB36739F2A7BFD73006A2955 /* libessentia.a in Frameworks */,
 				30D150BBE4D286CC7E0FB130 /* Pods_Going_Zero.framework in Frameworks */,
 				EB3673A32A7C062C006A2955 /* CoreMedia.framework in Frameworks */,
 			);
@@ -490,8 +491,11 @@
 				EB6E386926623E4B002AADCA /* Info.plist */,
 				EB6E386A26623E4B002AADCA /* main.m */,
 				EB6E386C26623E4B002AADCA /* Going_Zero.entitlements */,
-				EB6E387526623F83002AADCA /* AudioEngine.h */,
-				EB6E387626623F83002AADCA /* AudioEngine.m */,
+				EB6E387526623F83002AADCA /* VADAudioEngine.h */,
+				7D1532662D9B4F0000010002 /* CATAudioEngine.h */,
+				7D1532662D9B4F0000010004 /* AudioPipeline.h */,
+				EB6E387626623F83002AADCA /* VADAudioEngine.m */,
+				7D1532662D9B4F0000010003 /* CATAudioEngine.m */,
 				EB6E387826624088002AADCA /* RingBuffer.h */,
 				EB6E387926624089002AADCA /* RingBuffer.m */,
 				EB37911B2771CD8800AC37D0 /* RateConverter.h */,
@@ -518,7 +522,6 @@
 				EB3673A42A7C063B006A2955 /* VideoToolbox.framework */,
 				EB3673A22A7C062C006A2955 /* CoreMedia.framework */,
 				EB3673A02A7BFD97006A2955 /* libfftw3f.a */,
-				EB36739E2A7BF7F1006A2955 /* libessentia.a */,
 				EB379114276F4B9F00AC37D0 /* AudioToolbox.framework */,
 				EBDA9A7227488DC600836273 /* Security.framework */,
 				EBDA9A7027488DA400836273 /* CFNetwork.framework */,
@@ -657,13 +660,9 @@
 			inputFileListPaths = (
 				"${PODS_ROOT}/Target Support Files/Pods-Going Zero/Pods-Going Zero-frameworks-${CONFIGURATION}-input-files.xcfilelist",
 			);
-			inputPaths = (
-			);
 			name = "[CP] Embed Pods Frameworks";
 			outputFileListPaths = (
 				"${PODS_ROOT}/Target Support Files/Pods-Going Zero/Pods-Going Zero-frameworks-${CONFIGURATION}-output-files.xcfilelist",
-			);
-			outputPaths = (
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
@@ -677,7 +676,8 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				EB6E387726623F83002AADCA /* AudioEngine.m in Sources */,
+				EB6E387726623F83002AADCA /* VADAudioEngine.m in Sources */,
+				7D1532662D9B4F0000010001 /* CATAudioEngine.m in Sources */,
 				EBBF46D62675D45100785BF6 /* ReverseController.m in Sources */,
 				EBF93D1A266AE709001B13F3 /* MyButton.m in Sources */,
 				0CB34AD62B60B0F300E5C57F /* TurnTableController.m in Sources */,
@@ -812,7 +812,7 @@
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				HEADER_SEARCH_PATHS = "\"./Going Zero/signalsmith-stretch\"";
-				MACOSX_DEPLOYMENT_TARGET = 11.3;
+				MACOSX_DEPLOYMENT_TARGET = 14.4;
 				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
 				MTL_FAST_MATH = YES;
 				ONLY_ACTIVE_ARCH = YES;
@@ -869,7 +869,7 @@
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				HEADER_SEARCH_PATHS = "\"./Going Zero/signalsmith-stretch\"";
-				MACOSX_DEPLOYMENT_TARGET = 11.3;
+				MACOSX_DEPLOYMENT_TARGET = 14.4;
 				MTL_ENABLE_DEBUG_INFO = NO;
 				MTL_FAST_MATH = YES;
 				SDKROOT = macosx;
@@ -899,10 +899,12 @@
 					"$(inherited)",
 					"COCOAPODS=1",
 					_LIBCPP_ENABLE_CXX17_REMOVED_UNARY_BINARY_FUNCTION,
+					"$(GOING_ZERO_AUDIO_DEFINITIONS)",
 				);
 				HEADER_SEARCH_PATHS = (
 					"$(inherited)",
 					/usr/local/include,
+					/opt/homebrew/include,
 					/opt/homebrew/opt/eigen/include/eigen3,
 				);
 				INFOPLIST_FILE = "Going Zero/Info.plist";
@@ -912,11 +914,12 @@
 					"@executable_path/../Frameworks",
 				);
 				LIBRARY_SEARCH_PATHS = (
+					"$(inherited)",
 					/usr/local/lib,
 					/opt/homebrew/lib,
 					/opt/homebrew/Cellar/taglib/1.13.1/lib,
 				);
-				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				MACOSX_DEPLOYMENT_TARGET = 14.4;
 				MARKETING_VERSION = 1.0.1;
 				OTHER_CODE_SIGN_FLAGS = "--timestamp --options=runtime";
 				OTHER_LDFLAGS = (
@@ -927,6 +930,7 @@
 					"\"F53OSC\"",
 					"-framework",
 					"\"Security\"",
+					"-lessentia",
 					"-lyaml",
 					"-ltag",
 					"-lsamplerate",
@@ -963,10 +967,12 @@
 					"$(inherited)",
 					"COCOAPODS=1",
 					_LIBCPP_ENABLE_CXX17_REMOVED_UNARY_BINARY_FUNCTION,
+					"$(GOING_ZERO_AUDIO_DEFINITIONS)",
 				);
 				HEADER_SEARCH_PATHS = (
 					"$(inherited)",
 					/usr/local/include,
+					/opt/homebrew/include,
 					/opt/homebrew/opt/eigen/include/eigen3,
 				);
 				INFOPLIST_FILE = "Going Zero/Info.plist";
@@ -976,11 +982,12 @@
 					"@executable_path/../Frameworks",
 				);
 				LIBRARY_SEARCH_PATHS = (
+					"$(inherited)",
 					/usr/local/lib,
 					/opt/homebrew/lib,
 					/opt/homebrew/Cellar/taglib/1.13.1/lib,
 				);
-				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				MACOSX_DEPLOYMENT_TARGET = 14.4;
 				MARKETING_VERSION = 1.0.1;
 				OTHER_CODE_SIGN_FLAGS = "--timestamp --options=runtime";
 				OTHER_LDFLAGS = (
@@ -991,6 +998,7 @@
 					"\"F53OSC\"",
 					"-framework",
 					"\"Security\"",
+					"-lessentia",
 					"-lyaml",
 					"-ltag",
 					"-lsamplerate",

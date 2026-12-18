@@ -27,7 +27,9 @@
 	<key>NSMainNibFile</key>
 	<string>MainMenu2</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string></string>
+	<string>Going Zero reads from its virtual audio device to apply live effects when built for the virtual driver.</string>
+	<key>NSAudioCaptureUsageDescription</key>
+	<string>Going Zero captures system audio to apply live effects and play it through your selected output.</string>
 	<key>NSPrincipalClass</key>
 	<string>NSApplication</string>
 	<key>NSSupportsAutomaticTermination</key>

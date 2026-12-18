@@ -9,9 +9,31 @@
 #import "AppController.h"
 #import <AudioToolbox/AudioToolbox.h>
 
-#include <cmath>
+#ifdef GOING_ZERO_USE_VIRTUAL_DRIVER
+#import "VADAudioEngine.h"
+#else
+#import "CATAudioEngine.h"
+#endif
 
-@implementation AppController
+#include <atomic>
+
+namespace {
+// Keep DSP slices within the existing effect scratch-buffer capacities.
+constexpr UInt32 EffectSliceFrames = 32;
+constexpr UInt32 RoutePrerollFrames = 64;
+}
+
+@interface AppController ()
+- (void)processOutputLeft:(float *)left right:(float *)right frames:(UInt32)inNumberFrames;
+@end
+
+@implementation AppController {
+    std::atomic<UInt32> _routeInputFrames;
+    BOOL _followRequired;
+    BOOL _terminating;
+    BOOL _audioAlertOpen;
+    double _sampleRate;
+}
 
 -(void)awakeFromNib{
         
@@ -192,22 +214,15 @@
     
     [_mainWindow setKeyDelegate:self];
     
-    _ae = [[AudioEngine alloc] init];
-    if ([_ae initialize]){
-        NSLog(@"AudioEngine all OK");
-    }
-    [_ae setRenderDelegate:(id<AudioEngineDelegate>)self];
-    
-    NSLog(@"!!!!!!!!!!Changing system output device to BGM...");
-    [_ae changeSystemOutputDeviceToBGM];
-    NSLog(@"!!!!!!!!!!!!Changing system output device to BGM...done");
-    
-    [_ae startOutput];
-    [_ae startInput];
-    
-    //wake up
-    [[[NSWorkspace sharedWorkspace] notificationCenter] addObserver:self selector:@selector(didWakenUp:) name:NSWorkspaceDidWakeNotification object:nil];
-    
+#ifdef GOING_ZERO_USE_VIRTUAL_DRIVER
+    _ae = [[VADAudioEngine alloc] init];
+#else
+    _ae = [[CATAudioEngine alloc] init];
+#endif
+    [_ring setMinOffset:RoutePrerollFrames];
+    _sampleRate = DSPBaselineSampleRate;
+    [_ae setRenderDelegate:self];
+    [_ae start];
 }
 
 -(void)MIDIDelegateNoteOn:(Byte)note vel:(Byte)vel chan:(Byte)chan{
@@ -241,9 +256,8 @@
 }
 
 -(void)terminate{
-    [_ae stopOutput];
-    [_ae stopInput];
-    [_ae restoreSystemOutputDevice];
+    _terminating = YES;
+    [_ae shutdown];
 }
 
 -(void)centerize:(NSView *)view{
@@ -264,265 +278,217 @@
 }
 
 
-//- (OSStatus) inCallback:(AudioUnitRenderActionFlags *)ioActionFlags inTimeStamp:(const AudioTimeStamp *) inTimeStamp inBusNumber:(UInt32) inBusNumber inNumberFrames:(UInt32)inNumberFrames /*ioData:(AudioBufferList *)ioData*/{
-//    
-//    static int count = 0;
-//    
-//    static BOOL printNumFrames = NO;
-//    if (!printNumFrames){
-//        NSLog(@"First inCallback NumFrames = %d", inNumberFrames);
-//        printNumFrames = YES;
-//    }
-//    
-//    AudioBufferList *bufferList = (AudioBufferList *)malloc(sizeof(AudioBufferList) +  sizeof(AudioBuffer)); // for 2 buffers for left and right
-//    
-//    float *leftPrt = [_ring writePtrLeft];
-//    float *rightPtr = [_ring writePtrRight];
-//    
-//    bufferList->mNumberBuffers = 2;
-//    bufferList->mBuffers[0].mDataByteSize = 32*inNumberFrames;
-//    bufferList->mBuffers[0].mNumberChannels = 1;
-//    bufferList->mBuffers[0].mData = leftPrt;
-//    bufferList->mBuffers[1].mDataByteSize = 32*inNumberFrames;
-//    bufferList->mBuffers[1].mNumberChannels = 1;
-//    bufferList->mBuffers[1].mData = rightPtr;
-//    
-//    
-//    OSStatus ret = [_ae readFromInput:ioActionFlags inTimeStamp:inTimeStamp inBusNumber:inBusNumber inNumberFrames:inNumberFrames ioData:bufferList];
-//    
-//    free(bufferList);
-//    
-//    if ([_ae isRecording]){
-//        [_ring advanceWritePtrSample:inNumberFrames];
-//        count += inNumberFrames;
-//        if (count >= 44100){
-//            NSLog(@"I");
-//            count = 0;
-//        }
-//    }
-//    
-//    return ret;
-//    
-//}
-
--(void)audioInCallback:(UInt32)inNumberframes bufferList:(AudioBufferList *)bufferList{
-    float *leftPtr = [_ring writePtrLeft];
-    float *rightPtr = [_ring writePtrRight];
-    
-    memcpy(leftPtr, bufferList->mBuffers[0].mData, sizeof(float)*inNumberframes);
-    memcpy(rightPtr, bufferList->mBuffers[1].mData, sizeof(float)*inNumberframes);
-    
-    if ([_ae isRecording]){
-        [_ring advanceWritePtrSample:inNumberframes];
-    }
-    
+- (void)audioPipelineDidConfigureSampleRate:(double)sampleRate{
+    _sampleRate = sampleRate;
+    [_ring setSamplingRate:sampleRate];
+    [_faderIn setSamplingRate:sampleRate];
+    [_melodizer setSamplingRate:sampleRate];
+    [_turnTableController setSamplingRate:sampleRate];
+    [_pitch setSamplingRate:sampleRate];
+    [_beatTracker setSamplingRate:sampleRate];
+    [_autoLooper setSamplingRate:sampleRate];
+    [_beatLookup setSamplingRate:sampleRate];
+    [_trillReverse setSamplingRate:sampleRate];
+    [_freezer setSamplingRate:sampleRate];
+    [_sampler setSamplingRate:sampleRate];
+    [_random setSamplingRate:sampleRate];
+    [_looper setSamplingRate:sampleRate];
+    [_quickCue setSamplingRate:sampleRate];
+    [_crusher setSamplingRate:sampleRate];
+    [_flanger setSamplingRate:sampleRate];
+    [_djFilter setSamplingRate:sampleRate];
+    [_simpleReverb setSamplingRate:sampleRate];
+    _routeInputFrames.store(0, std::memory_order_relaxed);
+    _followRequired = YES;
 }
 
-- (OSStatus) outCallback:(AudioUnitRenderActionFlags *)ioActionFlags inTimeStamp:(const AudioTimeStamp *) inTimeStamp inBusNumber:(UInt32) inBusNumber inNumberFrames:(UInt32)inNumberFrames ioData:(AudioBufferList *)ioData{
-    
-    static int count = 0;
-    static BOOL printedNumFrames = NO;
-    static BOOL followRequired = YES;
-    if (!printedNumFrames){
-        NSLog(@"First outCallback. NumFrames = %d", inNumberFrames);
-        printedNumFrames = YES;
+- (void)audioPipelineDidFail:(NSString *)message{
+    [_beatTracker setSamplingRate:_sampleRate];
+    if (_audioAlertOpen || _terminating){
+        return;
     }
-    
-    
-    if (![_ae isPlaying]){
-        UInt32 sampleNum = inNumberFrames;
-        float *pLeft = (float *)ioData->mBuffers[0].mData;
-        float *pRight = (float *)ioData->mBuffers[1].mData;
-        bzero(pLeft,sizeof(float)*sampleNum );
-        bzero(pRight,sizeof(float)*sampleNum );
-        NSLog(@"Not playing");
-        followRequired = YES;
-        return noErr;
+    _audioAlertOpen = YES;
+    // Let the window finish loading before presenting startup errors.
+    dispatch_async(dispatch_get_main_queue(), ^{
+        if (self->_terminating){
+            return;
+        }
+        NSAlert *alert = [[NSAlert alloc] init];
+        alert.messageText = @"Audio processing is unavailable";
+        alert.informativeText = message;
+        [alert addButtonWithTitle:@"Retry"];
+        [alert addButtonWithTitle:@"Dismiss"];
+        void (^completion)(NSModalResponse) = ^(NSModalResponse response){
+            self->_audioAlertOpen = NO;
+            if (response == NSAlertFirstButtonReturn && !self->_terminating){
+                [self->_ae start];
+            }
+        };
+        if (self->_mainWindow.isVisible){
+            [alert beginSheetModalForWindow:self->_mainWindow completionHandler:completion];
+        }else{
+            completion([alert runModal]);
+        }
+    });
+}
+
+- (void)audioPipelineDidCaptureLeft:(const float *)left right:(const float *)right frames:(UInt32)frames{
+    for (UInt32 offset = 0; offset < frames; ){
+        UInt32 count = MIN(frames - offset, 1024u);
+        memcpy([_ring writePtrLeft], left + offset, count * sizeof(float));
+        memcpy([_ring writePtrRight], right + offset, count * sizeof(float));
+        [_ring advanceWritePtrSample:count];
+        offset += count;
     }
-    
+    UInt32 previous = _routeInputFrames.load(std::memory_order_relaxed);
+    UInt32 limit = [_ring frames] / 2;
+    if (previous < limit){
+        _routeInputFrames.store(previous + MIN(frames, limit - previous),
+                                std::memory_order_release);
+    }
+}
+
+- (void)audioPipelineRenderLeft:(float *)left right:(float *)right frames:(UInt32)frames{
+    if (_followRequired){
+        // Larger hardware periods need enough history for all DSP slices in
+        // this callback, not just the first one.
+        const UInt32 preroll = RoutePrerollFrames + frames - MIN(frames, EffectSliceFrames);
+        if (_routeInputFrames.load(std::memory_order_acquire) < preroll){
+            bzero(left, frames * sizeof(float));
+            bzero(right, frames * sizeof(float));
+            return;
+        }
+        [_ring followWithOffset:preroll];
+        _followRequired = NO;
+    }
+    for (UInt32 offset = 0; offset < frames; ){
+        UInt32 count = MIN(frames - offset, EffectSliceFrames);
+        [self processOutputLeft:left + offset right:right + offset frames:count];
+        offset += count;
+    }
+}
+
+- (void)processOutputLeft:(float *)left right:(float *)right frames:(UInt32)inNumberFrames{
     if ([_ring isShortage]){
-        UInt32 sampleNum = inNumberFrames;
-        float *pLeft = (float *)ioData->mBuffers[0].mData;
-        float *pRight = (float *)ioData->mBuffers[1].mData;
-        bzero(pLeft,sizeof(float)*sampleNum );
-        bzero(pRight,sizeof(float)*sampleNum );
-//        followRequired = YES;
-        NSLog(@"shortage in out thread");
-        return noErr;
+        bzero(left, sizeof(float) * inNumberFrames);
+        bzero(right, sizeof(float) * inNumberFrames);
+        return;
     }
     
     if (![_ring dryPtrLeft] || ![_ring dryPtrRight]){
-        // not enough buffer
-        NSLog(@"no enough buffer on dry");
-        UInt32 sampleNum = inNumberFrames;
-        float *pLeft = (float *)ioData->mBuffers[0].mData;
-        float *pRight = (float *)ioData->mBuffers[1].mData;
-        bzero(pLeft, sizeof(float)*sampleNum );
-        bzero(pRight, sizeof(float)*sampleNum );
-        followRequired = YES;
-        return noErr;
+        // Re-anchor the live read heads on the next hardware callback.
+        bzero(left, sizeof(float) * inNumberFrames);
+        bzero(right, sizeof(float) * inNumberFrames);
+        _followRequired = YES;
+        return;
      }
     
-    if (followRequired){
-        [_ring follow];
-        NSLog(@"Follow");
-        followRequired = NO;
-    }
     
-    // Audio input → ioData (pass-through from AppController's ring)
-    memcpy((float *)ioData->mBuffers[0].mData, [_ring dryPtrLeft], sizeof(float) * inNumberFrames);
-    memcpy((float *)ioData->mBuffers[1].mData, [_ring dryPtrRight], sizeof(float) * inNumberFrames);
+    // Copy the dry input from the live ring before applying effects.
+    memcpy(left, [_ring dryPtrLeft], sizeof(float) * inNumberFrames);
+    memcpy(right, [_ring dryPtrRight], sizeof(float) * inNumberFrames);
     [_ring advanceDryPtrSample:inNumberFrames];
     [_ring advanceReadPtrSample:inNumberFrames];
-    [_faderIn processLeft:(float *)ioData->mBuffers[0].mData
-                    right:(float *)ioData->mBuffers[1].mData samples:inNumberFrames];
+    [_faderIn processLeft:left
+                    right:right samples:inNumberFrames];
     
     //Melodizer (introduce some latency so should be head)
-    [_melodizer processLeft:(float*)ioData->mBuffers[0].mData
-                        right:(float*)ioData->mBuffers[1].mData samples:inNumberFrames];
+    [_melodizer processLeft:left
+                        right:right samples:inNumberFrames];
 
     //TurnTable
-    [_turnTableController processLeft:(float *)ioData->mBuffers[0].mData
-                                right:(float *)ioData->mBuffers[1].mData
+    [_turnTableController processLeft:left
+                                right:right
                               samples:inNumberFrames];
     
     // Pitch
-    [_pitch processLeft:(float*)ioData->mBuffers[0].mData
-                        right:(float*)ioData->mBuffers[1].mData samples:inNumberFrames];
+    [_pitch processLeft:left
+                        right:right samples:inNumberFrames];
     
     //beat tracker
-    [_beatTracker processLeft:(float*)ioData->mBuffers[0].mData
-                        right:(float*)ioData->mBuffers[1].mData samples:inNumberFrames];
+    [_beatTracker processLeft:left
+                        right:right samples:inNumberFrames];
     
     //Auto Looper
-    [_autoLooper processLeft:(float*)ioData->mBuffers[0].mData
-                        right:(float*)ioData->mBuffers[1].mData samples:inNumberFrames];
+    [_autoLooper processLeft:left
+                        right:right samples:inNumberFrames];
     
     //Volume Gate
-    [_volumeGate processLeft:(float*)ioData->mBuffers[0].mData
-                        right:(float*)ioData->mBuffers[1].mData samples:inNumberFrames];
+    [_volumeGate processLeft:left
+                        right:right samples:inNumberFrames];
     
     //Beat Lookup
-    [_beatLookup processLeft:(float*)ioData->mBuffers[0].mData
-                        right:(float*)ioData->mBuffers[1].mData samples:inNumberFrames];
+    [_beatLookup processLeft:left
+                        right:right samples:inNumberFrames];
 
     
     //Trill reverse
-    [_trillReverse processLeft:(float*)ioData->mBuffers[0].mData
-                         right:(float*)ioData->mBuffers[1].mData samples:inNumberFrames];
+    [_trillReverse processLeft:left
+                         right:right samples:inNumberFrames];
 
     //Freezer
-    [_freezer processLeft:(float*)ioData->mBuffers[0].mData
-                    right:(float*)ioData->mBuffers[1].mData samples:inNumberFrames];
+    [_freezer processLeft:left
+                    right:right samples:inNumberFrames];
     
     //Sampler
-    [_sampler processLeft:(float*)ioData->mBuffers[0].mData
-                        right:(float*)ioData->mBuffers[1].mData samples:inNumberFrames];
+    [_sampler processLeft:left
+                        right:right samples:inNumberFrames];
 
     //Random
-    [_random processLeft:(float*)ioData->mBuffers[0].mData
-                        right:(float*)ioData->mBuffers[1].mData samples:inNumberFrames];
+    [_random processLeft:left
+                        right:right samples:inNumberFrames];
     
     
     //LookUp
-    [_lookUp processLeft:(float*)ioData->mBuffers[0].mData
-                   right:(float*)ioData->mBuffers[1].mData samples:inNumberFrames];
+    [_lookUp processLeft:left
+                   right:right samples:inNumberFrames];
     
     //Looper
-    [_looper processLeft:(float*)ioData->mBuffers[0].mData
-                         right:(float*)ioData->mBuffers[1].mData samples:inNumberFrames];
+    [_looper processLeft:left
+                         right:right samples:inNumberFrames];
 
     //Quick Cue
-    [_quickCue processLeft:(float*)ioData->mBuffers[0].mData
-                        right:(float*)ioData->mBuffers[1].mData samples:inNumberFrames];
+    [_quickCue processLeft:left
+                        right:right samples:inNumberFrames];
     
     //Bender
-    [_bender processLeft:(float*)ioData->mBuffers[0].mData
-                         right:(float*)ioData->mBuffers[1].mData samples:inNumberFrames];
+    [_bender processLeft:left
+                         right:right samples:inNumberFrames];
   
     //Reverse
-    [_reverse processLeft:(float*)ioData->mBuffers[0].mData
-                         right:(float*)ioData->mBuffers[1].mData samples:inNumberFrames];
+    [_reverse processLeft:left
+                         right:right samples:inNumberFrames];
     
     //Refrain
-    [_refrain processLeft:(float*)ioData->mBuffers[0].mData
-                        right:(float*)ioData->mBuffers[1].mData samples:inNumberFrames];
+    [_refrain processLeft:left
+                        right:right samples:inNumberFrames];
     
     //Bit crusher
-    [_crusher processLeft:(float*)ioData->mBuffers[0].mData
-                        right:(float*)ioData->mBuffers[1].mData samples:inNumberFrames];
+    [_crusher processLeft:left
+                        right:right samples:inNumberFrames];
   
     //Tape reverse
-    [_tapeReverse processLeft:(float*)ioData->mBuffers[0].mData
-                        right:(float*)ioData->mBuffers[1].mData samples:inNumberFrames];
+    [_tapeReverse processLeft:left
+                        right:right samples:inNumberFrames];
     
     //Flanger
-    [_flanger processLeft:(float*)ioData->mBuffers[0].mData
-                        right:(float*)ioData->mBuffers[1].mData samples:inNumberFrames];
+    [_flanger processLeft:left
+                        right:right samples:inNumberFrames];
     
     //DJ filter
-    [_djFilter processLeft:(float*)ioData->mBuffers[0].mData
-                        right:(float*)ioData->mBuffers[1].mData samples:inNumberFrames];
+    [_djFilter processLeft:left
+                        right:right samples:inNumberFrames];
     
     //Simple Reverb
-    [_simpleReverb processLeft:(float*)ioData->mBuffers[0].mData
-                        right:(float*)ioData->mBuffers[1].mData samples:inNumberFrames];
+    [_simpleReverb processLeft:left
+                        right:right samples:inNumberFrames];
     
     //Viewer
-    [_viewer processLeft:(float*)ioData->mBuffers[0].mData
-                        right:(float*)ioData->mBuffers[1].mData samples:inNumberFrames];
+    [_viewer processLeft:left
+                        right:right samples:inNumberFrames];
 
     
-    return noErr;
 }
-
-static double linearInterporation(int x0, double y0, int x1, double y1, double x){
-    if (x0 == x1){
-        return y0;
-    }
-    double rate = (x - x0) / (x1 - x0);
-    double y = (1.0 - rate)*y0 + rate*y1;
-    return y;
-}
-
-
--(void)convertAtRateFromLeft:(float *)leftPtr right:(float *)rightPtr ToSamples:(UInt32)inNumberFrames rate:(double)rate consumedFrames:(SInt32 *)consumed{
-    if (rate == 1.0 || rate==0.0 || rate ==-0.0){
-        [self convertAtRatePlusFromLeft:leftPtr right:rightPtr ToSamples:inNumberFrames rate:rate consumedFrames:consumed];
-    }else{
-        [self convertAtRatePlusFromLeft:leftPtr right:rightPtr ToSamples:inNumberFrames rate:rate consumedFrames:consumed];
-    }
-}
-
--(void)convertAtRatePlusFromLeft:(float *)leftPtr right:(float *)rightPtr ToSamples:(UInt32)inNumberFrames rate:(double)rate consumedFrames:(SInt32 *)consumed{
-    
-    *consumed = 0;
-    
-    for (int targetSample = 0; targetSample < inNumberFrames; targetSample++){
-        int x0 = floor(targetSample*rate);
-        int x1 = ceil(targetSample*rate);
-        
-        float y0_l = leftPtr[x0];
-        float y1_l = leftPtr[x1];
-        float y_l = linearInterporation(x0, y0_l, x1, y1_l, targetSample*rate);
-        
-        float y0_r = rightPtr[x0];
-        float y1_r = rightPtr[x1];
-        float y_r = linearInterporation(x0, y0_r, x1, y1_r, targetSample*rate);
-        
-        _tempLeftPtr[targetSample] = y_l;
-        _tempRightPtr[targetSample] = y_r;
-        *consumed = x1;
-    }
-}
-
-//- (IBAction)monitorEnableChanged:(id)sender {
-//    if ([_chkWaveViewEnabled state] == NSControlStateValueOn){
-//        [_viewer setEnabled:YES];
-//    }else{
-//        [_viewer setEnabled:NO];
-//    }
-//}
 
 -(void)startBonjour{
     
@@ -615,11 +581,6 @@ static double linearInterporation(int x0, double y0, int x1, double y1, double x
         }
     }
 
-}
-
--(void)didWakenUp:(NSNotification *)notification{
-    NSLog(@"didWakenUp");
-//    [_ring follow];
 }
 
 -(Boolean)mainWindowKeyDown:(NSEvent *)event{
