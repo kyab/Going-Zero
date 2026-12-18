@@ -10,6 +10,8 @@
 
 @implementation BeatLookup
 
+-(void)setSamplingRate:(double)samplingRate{}
+
 -(id)init{
     self = [super init];
     _ring = [[RingBuffer alloc] init];
@@ -24,7 +26,11 @@
 }
 
 -(void)setBarStart{
-    _barFrameNum = (UInt32)(44100*[_beatTracker beatDurationSec]*4);
+    double barFrames = (double)DSPBaselineSampleRate * [_beatTracker beatDurationSec] * 4;
+    if (!isfinite(barFrames) || barFrames < 16 || barFrames * 3 >= [_ring frames]){
+        return;
+    }
+    _barFrameNum = (UInt32)barFrames;
     NSLog(@"_barFrameNum = %d", _barFrameNum);
     SInt32 temp = [_ring recordFrame] - 2*_barFrameNum;
     if (temp > 0){
@@ -118,12 +124,12 @@
     
 }
 
--(void)startPitchShifting{
+-(void)beginPitchShifting{
     [_ring setCustomPtr0Sample:[_ring recordFrame]];
     _state = BL_STATE_PITCHSHIFTING;
 }
 
--(void)stopPitchShifting{
+-(void)endPitchShifting{
     _state = BL_STATE_STORING;
 }
 
@@ -190,29 +196,22 @@
                 memcpy(dstR, rightBuf, numSamples * sizeof(float));
                 [_ring advanceWritePtrSample:numSamples];
                 
-                if (_beatJugglingContext.currentFrameInRegion + numSamples < _beatJugglingContext.framesInRegion){
+                UInt32 offset = 0;
+                while (offset < numSamples){
+                    UInt32 remaining = _beatJugglingContext.framesInRegion - _beatJugglingContext.currentFrameInRegion;
+                    UInt32 count = MIN(numSamples - offset, remaining);
                     float *srcL = [_ring readPtrLeft];
                     float *srcR = [_ring readPtrRight];
-                    memcpy(leftBuf, srcL, numSamples * sizeof(float));
-                    memcpy(rightBuf, srcR, numSamples * sizeof(float));
-                    [_ring advanceReadPtrSample:numSamples];
-                    _beatJugglingContext.currentFrameInRegion += numSamples;
-                }else{
-                    UInt32 samples = _beatJugglingContext.framesInRegion - _beatJugglingContext.currentFrameInRegion;
-                    float *srcL = [_ring readPtrLeft];
-                    float *srcR = [_ring readPtrRight];
-                    memcpy(leftBuf, srcL, samples * sizeof(float));
-                    memcpy(rightBuf, srcR, samples * sizeof(float));
-                    
-                    [self updataBeatJugglingStateAtRegionEnd];
-        
-                    UInt32 samples2 = numSamples - samples;
-                    srcL = [_ring readPtrLeft];
-                    srcR = [_ring readPtrRight];
-                    memcpy(leftBuf + samples, srcL, samples2 * sizeof(float));
-                    memcpy(rightBuf + samples, srcR, samples2 * sizeof(float));
-                    [_ring advanceReadPtrSample:samples2];
-                    _beatJugglingContext.currentFrameInRegion = samples2;
+                    if (srcL && srcR){
+                        memcpy(leftBuf + offset, srcL, count * sizeof(float));
+                        memcpy(rightBuf + offset, srcR, count * sizeof(float));
+                    }
+                    [_ring advanceReadPtrSample:count];
+                    _beatJugglingContext.currentFrameInRegion += count;
+                    offset += count;
+                    if (count == remaining){
+                        [self updataBeatJugglingStateAtRegionEnd];
+                    }
                 }
             }
             break;

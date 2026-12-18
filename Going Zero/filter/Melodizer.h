@@ -24,6 +24,7 @@ NS_ASSUME_NONNULL_BEGIN
 }
 
 -(void)setTranspose:(float)pitchShift;
+-(void)setSamplingRate:(double)samplingRate;
 -(void)stopTranspose;
 -(void)setActive:(BOOL)active;
 -(void)processLeft:(float *)leftBuf right:(float *)rightBuf samples:(UInt32)numSamples;

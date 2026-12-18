@@ -47,43 +47,75 @@ jobs:
           sudo gem install cocoapods
           pod --version
 
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
       - name: Install system dependencies
         run: |
           set -e
-          # Install minimal C++ dependencies for Essentia
-          brew install pkg-config eigen fftw libtag libsamplerate
-
-          # Try official Homebrew formula first
-          if brew tap MTG/essentia && brew install --HEAD mtg/essentia/essentia; then
-            echo "Essentia installed via Homebrew successfully"
-          else
-            echo "Homebrew installation failed, building from source..."
-            git clone https://github.com/MTG/essentia.git /tmp/essentia
-            cd /tmp/essentia
-            # Minimal C++ build without Python bindings
-            # Use C++14 standard to match Eigen 5.0.1 requirements
-            CXXFLAGS="-std=c++14 -stdlib=libc++" python3 waf configure --build-static
-            python3 waf
-            sudo python3 waf install
-          fi
+          brew install pkg-config eigen fftw libtag libsamplerate libyaml
+          # Match the app's existing static Essentia dependencies.
+          git clone --depth 1 https://github.com/MTG/essentia.git /tmp/essentia
+          cd /tmp/essentia
+          python3 waf configure --prefix="$(brew --prefix)" --std=c++17 --build-static \
+            --lightweight=libsamplerate,taglib,yaml,fftw
+          python3 waf
+          python3 waf install
 
       - name: Install Pod dependencies
         run: |
           pod install --repo-update
 
-      - name: Build project
+      - name: Verify tap buffer layout and frame bounds
+        run: |
+          xcrun clang -fobjc-arc -fsanitize=address -Wno-deprecated-declarations \
+            -mmacosx-version-min=14.4 tests/tap-buffer-smoke.m \
+            -framework Foundation -framework CoreAudio -framework AudioToolbox \
+            -o /tmp/tap-buffer-smoke
+          /tmp/tap-buffer-smoke
+
+      - name: Verify beat timing at native and converted sample rates
+        run: |
+          prefix="$(brew --prefix)"
+          xcrun clang++ -std=c++20 -fobjc-arc -D_LIBCPP_ENABLE_CXX17_REMOVED_UNARY_BINARY_FUNCTION \
+            -I"$prefix/include" -I"$(brew --prefix eigen)/include/eigen3" -L"$prefix/lib" \
+            -framework Foundation -framework AudioToolbox \
+            tests/BeatTrackerTimingTests.mm "Going Zero/filter/BeatTracker.mm" \
+            -lessentia -lsamplerate -lfftw3f -lyaml -ltag -o /tmp/beat-tracker-test
+          /tmp/beat-tracker-test
+
+      - name: Verify effect timing and history
+        run: |
+          xcrun clang -fobjc-arc -fsanitize=address -framework Foundation -lc++ \
+            -I"Going Zero" -I"Going Zero/signalsmith-stretch" \
+            tests/DSPBaselineTests.m "Going Zero/RingBuffer.m" \
+            "Going Zero"/filter/{AutoLooper,BeatLookup,BitCrusher,Flanger,Looper,LPF_IIR,MiniFader,QuickCue,Sampler,SimpleReverb}.m \
+            "Going Zero/filter/TimePitch.mm" -o /tmp/going-zero-dsp-test
+          /tmp/going-zero-dsp-test
+
+      - name: Build both audio backends in Debug and Release
         run: |
           set -e
-          xcodebuild -workspace "Going Zero.xcworkspace" \
-                     -scheme "Going Zero" \
-                     -configuration Debug \
-                     -destination "platform=macOS" \
-                     -derivedDataPath ./DerivedData \
-                     -allowProvisioningUpdates \
-                     CODE_SIGN_IDENTITY="" \
-                     CODE_SIGNING_REQUIRED=NO \
-                     CODE_SIGNING_ALLOWED=NO \
-                     clean build
+          for backend in tap virtual-driver; do
+            definition=""
+            if [ "$backend" = virtual-driver ]; then
+              definition=GOING_ZERO_USE_VIRTUAL_DRIVER
+            fi
+            for configuration in Debug Release; do
+              xcodebuild -workspace "Going Zero.xcworkspace" \
+                         -scheme "Going Zero" \
+                         -configuration "$configuration" \
+                         -destination "platform=macOS" \
+                         -derivedDataPath "./DerivedData/$backend" \
+                         "GOING_ZERO_AUDIO_DEFINITIONS=$definition" \
+                         ONLY_ACTIVE_ARCH=YES \
+                         CODE_SIGN_IDENTITY="" \
+                         CODE_SIGNING_REQUIRED=NO \
+                         CODE_SIGNING_ALLOWED=NO \
+                         build
+            done
+          done
 
       - name: Archive build artifacts
         if: success()
@@ -91,7 +123,7 @@ jobs:
         with:
           name: going-zero-build
           path: |
-            DerivedData/Build/Products/Debug/Going Zero.app
-            DerivedData/Build/Products/Debug/*.dSYM
+            DerivedData/tap/Build/Products/Debug/Going Zero.app
+            DerivedData/tap/Build/Products/Debug/*.dSYM
           retention-days: 7
           if-no-files-found: warn

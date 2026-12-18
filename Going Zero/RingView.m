@@ -33,8 +33,11 @@
     
     if (!_ringBuffer) return;
     
-    CGFloat recordRate = (CGFloat)[_ringBuffer recordFrame] / [_ringBuffer frames];
-    CGFloat playRate = (CGFloat)[_ringBuffer playFrame] / [_ringBuffer frames];
+    // Use the mapped capacity, which can include page-alignment padding.
+    UInt32 frames = [_ringBuffer frames];
+    if (frames == 0) return;
+    CGFloat recordRate = (CGFloat)[_ringBuffer recordFrame] / frames;
+    CGFloat playRate = (CGFloat)[_ringBuffer playFrame] / frames;
     CGFloat recordPoint = self.bounds.size.width * recordRate;
     CGFloat playPoint = self.bounds.size.width * playRate;
     

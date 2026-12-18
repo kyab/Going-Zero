@@ -32,18 +32,20 @@
 
 // --- Algorithm B tuning constants ------------------------------------------
 
-// One-pole time constant for the audio-rate speed smoother (~3 ms @ 44.1 kHz).
+// Poles are converted from 44.1 to 48 kHz by raising the old pole to
+// 44100 / 48000; for a smoother its alpha is one minus that pole.
+// One-pole time constant for the audio-rate speed smoother (~3 ms).
 // Long enough to merge 100 Hz UI ticks into a continuous pitch ramp, short
 // enough that the user still feels the scratch tracking the mouse.
-#define SPEED_SMOOTH_ALPHA     (1.0 / 128.0)
+static const double kSpeedSmoothAlpha = 0.00718001890526665;
 
 // One-pole time constant for the pitch-driven wet-gain smoother (~6 ms).
 // Slightly slower than the speed smoother so micro-oscillations around
 // zero speed don't re-open the gate instantly.
-#define GAIN_SMOOTH_ALPHA      (1.0 / 256.0)
+static const double kGainSmoothAlpha = 0.003589437513332183;
 
-// DC blocker pole. 0.995 corresponds to a ~35 Hz high-pass at 44.1 kHz.
-#define DC_BLOCKER_R           (0.995f)
+// DC blocker pole for the same ~35 Hz high-pass.
+static const float kDCBlockerPole = 0.9954053152f;
 
 // target_gain = min(|speed| * GAIN_SLOPE, 1.0). A slope of 4 means full
 // wet volume is reached at |speed| = 0.25, and the record fades to
@@ -58,6 +60,8 @@
 @end
 
 @implementation TurnTableController
+
+-(void)setSamplingRate:(double)samplingRate{}
 
 - (void)dealloc{
     [_tableStopTimer invalidate];
@@ -731,7 +735,7 @@ static inline float cubicInterpolateB(float y0, float y1, float y2, float y3, do
     double speedStart  = _smoothedSpeedB;
     double speedEnd    = speedStart;
     for (UInt32 i = 0; i < numSamples; i++){
-        speedEnd += (targetSpeed - speedEnd) * SPEED_SMOOTH_ALPHA;
+        speedEnd += (targetSpeed - speedEnd) * kSpeedSmoothAlpha;
     }
     
     double absMean    = 0.5 * (fabs(speedStart) + fabs(speedEnd));
@@ -742,7 +746,7 @@ static inline float cubicInterpolateB(float y0, float y1, float y2, float y3, do
     double gainStart = _wetGainB;
     double gainEnd   = gainStart;
     for (UInt32 i = 0; i < numSamples; i++){
-        gainEnd += (targetGain - gainEnd) * GAIN_SMOOTH_ALPHA;
+        gainEnd += (targetGain - gainEnd) * kGainSmoothAlpha;
     }
     
     float *baseL = [_ring readPtrLeft];
@@ -786,8 +790,8 @@ static inline float cubicInterpolateB(float y0, float y1, float y2, float y3, do
         float inR = _tempRightPtr[i];
         
         // y[n] = x[n] - x[n-1] + R * y[n-1]  -- leaky differentiator
-        float outL = inL - dcInL + DC_BLOCKER_R * dcOutL;
-        float outR = inR - dcInR + DC_BLOCKER_R * dcOutR;
+        float outL = inL - dcInL + kDCBlockerPole * dcOutL;
+        float outR = inR - dcInR + kDCBlockerPole * dcOutR;
         dcInL = inL;  dcOutL = outL;
         dcInR = inR;  dcOutR = outR;
         

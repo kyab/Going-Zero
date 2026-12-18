@@ -92,7 +92,7 @@
             SInt32 startFrame = barFrameStart;
             SInt32 endFrame = (SInt32)beatJugglingContext.startFrame + [_beatLookup barFrameNum];
             if (endFrame < startFrame){
-                endFrame += RING_SIZE_SAMPLE;
+                endFrame += [ring frames];
             }
             
             SInt32 f = startFrame;
@@ -164,8 +164,8 @@
             [[NSColor orangeColor] set];
             
             SInt32 startFrame = (SInt32)beatJugglingContext.startFrame + (SInt32)beatJugglingContext.currentFrameInRegion + [_beatLookup barFrameNum];
-            if (startFrame > RING_SIZE_SAMPLE){
-                startFrame -= RING_SIZE_SAMPLE;
+            if (startFrame >= [ring frames]){
+                startFrame -= [ring frames];
             }
             SInt32 endFrame = [ring recordFrame];
             

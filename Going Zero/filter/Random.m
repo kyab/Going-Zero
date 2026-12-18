@@ -138,6 +138,9 @@
 
 
 @implementation Random
+
+-(void)setSamplingRate:(double)samplingRate{}
+
 -(id)init{
     self = [super init];
     _ring = [[RingBuffer alloc] init];
@@ -152,7 +155,10 @@
 
 -(void)start{
     float bpm = [_beatTracker BPM];
-    _totalLength = (UInt32)(44100.0*(60.0/bpm * 4.0));
+    if (!isfinite(bpm) || bpm <= 0.0f) return;
+    double totalFrames = DSPBaselineSampleRate * (60.0 / bpm * 4.0);
+    if (totalFrames < 4 || totalFrames >= [_ring frames]) return;
+    _totalLength = (UInt32)totalFrames;
     _sectionLength = ceil(_totalLength/4.0);
     _currentSection = 0;
     _currentFrame = 0;
@@ -215,37 +221,24 @@
         [_ring advanceWritePtrSample:numSamples];
     }
     
-    UInt32 nextGoalFrame = (_currentSection+1)*_sectionLength;
-    if (_currentFrame + numSamples < nextGoalFrame){
-        [_filter processLeft:leftBuf right:rightBuf samples:numSamples];
-        [_ring advanceReadPtrSample:numSamples];
-        _currentFrame += numSamples;
-        if (_currentFrame >= _totalLength){
-            _bypass = YES;  //exit
-        }
-    }else{
-        UInt32 samplesToFirstProcess = numSamples - (nextGoalFrame - _currentFrame);
-        [_filter processLeft:leftBuf right:rightBuf samples:samplesToFirstProcess];
-        [_ring advanceReadPtrSample:samplesToFirstProcess];
-        _currentFrame += samplesToFirstProcess;
-        _currentSection += 1;
-        if (_currentSection >= 4){
+    UInt32 offset = 0;
+    while (offset < numSamples){
+        UInt32 nextGoalFrame = MIN((_currentSection + 1) * _sectionLength, _totalLength);
+        UInt32 count = MIN(numSamples - offset, nextGoalFrame - _currentFrame);
+        [_filter processLeft:leftBuf + offset right:rightBuf + offset samples:count];
+        [_ring advanceReadPtrSample:count];
+        _currentFrame += count;
+        offset += count;
+        if (_currentFrame == _totalLength){
             _bypass = YES;
             return;
         }
-        //change filter
-        {
+        if (_currentFrame == nextGoalFrame){
+            _currentSection++;
             float *startPtrLeft = [_ring readPtrLeft];
             float *startPtrRight = [_ring readPtrRight];
             [self newFilterLeft:startPtrLeft right:startPtrRight samples:_sectionLength];
         }
-        UInt32 samplesToSecondProcess = numSamples - samplesToFirstProcess;
-        float *left = leftBuf + samplesToFirstProcess;
-        float *right = rightBuf + samplesToFirstProcess;
-        [_filter processLeft:left right:right samples:samplesToSecondProcess];
-        [_ring advanceReadPtrSample:samplesToSecondProcess];
-        _currentFrame += samplesToSecondProcess;
-        
     }
 }
 @end

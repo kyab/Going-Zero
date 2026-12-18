@@ -30,6 +30,7 @@ NS_ASSUME_NONNULL_BEGIN
     UInt32 _state;
 }
 -(void)setBeatTracker:(BeatTracker *)beatTracker;
+-(void)setSamplingRate:(double)samplingRate;
 -(void)processLeft:(float *)leftBuf right:(float *)rightBuf samples:(UInt32)numSamples;
 -(void)startQuantizedLoop;  //internal
 -(void)exitLoop;

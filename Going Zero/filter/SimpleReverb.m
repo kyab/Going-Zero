@@ -8,9 +8,11 @@
 
 #import "SimpleReverb.h"
 
-#define SIMPLE_REVERB_DELAY 8000
+#define SIMPLE_REVERB_DELAY DSPBaselineFrames(8000)
 
 @implementation SimpleReverb
+
+-(void)setSamplingRate:(double)samplingRate{}
 
 -(id)init{
     self = [super init];

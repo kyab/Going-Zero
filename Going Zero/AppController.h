@@ -8,7 +8,7 @@
 
 #import <Cocoa/Cocoa.h>
 #import <Foundation/Foundation.h>
-#import "AudioEngine.h"
+#import "AudioPipeline.h"
 #import "RingBuffer.h"
 #import "RingView.h"
 #import "MIDI.h"
@@ -68,9 +68,9 @@ struct TransposeKey{
     float pitchShift;
 };
 
-@interface AppController : NSObject <MIDIDelegate, MainWindowKeyDelegate,AudioEngineDelegate>{
+@interface AppController : NSObject <MIDIDelegate, MainWindowKeyDelegate, AudioPipelineDelegate>{
         
-    AudioEngine *_ae;
+    id<AudioPipeline> _ae;
     RingBuffer *_ring;
     MIDI *_midi;
     __weak IBOutlet TurnTableView *_turnTable;
@@ -82,9 +82,6 @@ struct TransposeKey{
     
     NSMutableArray *_tapHistory;
     float _bpm;
-    
-    float _tempLeftPtr[1024];
-    float _tempRightPtr[1024];
     
     MiniFaderIn *_faderIn;
     

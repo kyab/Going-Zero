@@ -10,6 +10,8 @@
 
 @implementation Flanger
 
+-(void)setSamplingRate:(double)samplingRate{}
+
 -(id)init{
     self = [super init];
     
@@ -60,11 +62,11 @@
     float *srcL = [_ring readPtrLeft];
     float *srcR = [_ring readPtrRight];
     
-    const float d = _depth * 44100;    //sample
-    const float freq = _freq;
+    const float d = _depth * DSPBaselineSampleRate;
+    const double radiansPerSample = 2 * M_PI * _freq / DSPBaselineSampleRate;
     
     for (int i = 0 ; i < numSamples; i++){
-        float tau = d + _depth *44100*sin(2 * M_PI * freq * _n / 44100.0);
+        float tau = d + d * sin(radiansPerSample * _n);
         _n += 1;
         leftBuf[i] += srcL[i - (int)tau];
         rightBuf[i] += srcR[i - (int)tau];

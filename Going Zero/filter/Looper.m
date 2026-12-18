@@ -13,6 +13,8 @@
 #define LOOPER_STATE_PLAYING     2
 
 @implementation Looper
+-(void)setSamplingRate:(double)samplingRate{}
+
 -(id)init{
     self = [super init];
     _ring = [[RingBuffer alloc] init];

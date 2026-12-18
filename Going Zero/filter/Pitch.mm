@@ -8,7 +8,7 @@
 
 #import "Pitch.h"
 
-#import "TimePitch.h"
+#import "DSPBaseline.h"
 
 // Including external header with supressing warnings.
 #pragma clang diagnostic push
@@ -20,11 +20,13 @@
     signalsmith::stretch::SignalsmithStretch<float> _stretch;
 }
 
+-(void)setSamplingRate:(double)samplingRate{}
+
 -(id)init{
     
     self = [super init];
     
-    _stretch.presetDefault(2, 44100);
+    _stretch.presetDefault(2, DSPBaselineSampleRate);
     
     {
         int block = _stretch.blockSamples();

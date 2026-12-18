@@ -38,6 +38,8 @@ NS_ASSUME_NONNULL_BEGIN
     QuickCueUnit *_cueUnits[QUICKCUE_NUM];
 }
 
+-(void)setSamplingRate:(double)samplingRate;
+
 -(void)mark:(UInt32)index;
 -(void)play:(UInt32)index;
 -(void)clear:(UInt32)index;

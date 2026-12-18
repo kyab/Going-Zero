@@ -13,6 +13,8 @@
 
 @implementation AutoLooper
 
+-(void)setSamplingRate:(double)samplingRate{}
+
 -(id)init{
     self = [super init];
     _ring = [[RingBuffer alloc] init];
@@ -51,28 +53,29 @@
             memcpy(dstR, rightBuf, numSamples * sizeof(float));
             [_ring advanceWritePtrSample:numSamples];
             
-            if (_currentFrameInLoop + (SInt32)numSamples <= (SInt32)_loopLengthFrame){
+            // A callback can cross more than one short loop boundary.
+            UInt32 offset = 0;
+            while (offset < numSamples){
+                SInt32 available = (SInt32)_loopLengthFrame - _currentFrameInLoop;
+                UInt32 count = MIN(numSamples - offset, (UInt32)MAX(0, available));
                 float *srcL = [_ring readPtrLeft];
                 float *srcR = [_ring readPtrRight];
-                memcpy(leftBuf, srcL, numSamples * sizeof(float));
-                memcpy(rightBuf, srcR, numSamples * sizeof(float));
-                [_ring advanceReadPtrSample:numSamples];
-                _currentFrameInLoop += numSamples;
+                memcpy(leftBuf + offset, srcL, count * sizeof(float));
+                memcpy(rightBuf + offset, srcR, count * sizeof(float));
+                [_ring advanceReadPtrSample:count];
+                _currentFrameInLoop += count;
+                if (offset > 0 || offset + count == numSamples){
+                    [_miniFaderIn processLeft:leftBuf + offset right:rightBuf + offset samples:count];
+                }
+                if (offset + count == numSamples){
+                    break;
+                }
 
-                [_miniFaderIn processLeft:leftBuf right:rightBuf samples:numSamples];
-            }else{
-                SInt32 samplesToCopy = _loopLengthFrame - _currentFrameInLoop;
-                float *srcL = [_ring readPtrLeft];
-                float *srcR = [_ring readPtrRight];
-                memcpy(leftBuf, srcL, samplesToCopy * sizeof(float));
-                memcpy(rightBuf, srcR, samplesToCopy * sizeof(float));
-                
-                NSLog(@"Fading out last %d samples", samplesToCopy);
-                [_miniFaderOut startFadeOutWithSampleNum:samplesToCopy];
-                [_miniFaderOut processLeft:leftBuf right:rightBuf samples:samplesToCopy];
-                
+                [_miniFaderOut startFadeOutWithSampleNum:count];
+                [_miniFaderOut processLeft:leftBuf + offset right:rightBuf + offset samples:count];
+                offset += count;
+
                 // Jump back to loop start
-                [_ring advanceReadPtrSample:samplesToCopy];
                 [_ring advanceReadPtrSample:-_loopLengthFrame];
                 _currentFrameInLoop = 0;
                 [_miniFaderIn startFadeIn];
@@ -93,16 +96,7 @@
                     }
                     ++_autoLoopPhase;
                 }
-                _loopLengthFrame = _beatDurationSecForCurrentLoopSession * 44100 / _divider;
-                samplesToCopy = numSamples - samplesToCopy;
-                srcL = [_ring readPtrLeft];
-                srcR = [_ring readPtrRight];
-                memcpy(leftBuf + samplesToCopy, srcL, samplesToCopy * sizeof(float));
-                memcpy(rightBuf + samplesToCopy, srcR, samplesToCopy * sizeof(float));
-                [_ring advanceReadPtrSample:samplesToCopy];
-                _currentFrameInLoop += samplesToCopy;
-
-                [_miniFaderIn processLeft:leftBuf + samplesToCopy right:rightBuf + samplesToCopy samples:samplesToCopy];
+                _loopLengthFrame = MAX(1, (UInt32)(_beatDurationSecForCurrentLoopSession * DSPBaselineSampleRate / _divider));
             }
         }
             break;
@@ -112,18 +106,22 @@
 }
 
 -(void)startQuantizedLoop{
-    
+    float beatDurationSec = [_beatTracker beatDurationSec];
+    if (!isfinite(beatDurationSec) || beatDurationSec <= 0.0f ||
+        beatDurationSec * DSPBaselineSampleRate * 2 >= [_ring frames]){
+        return;
+    }
+
     if (_divider >= 1.0){
         
         //TODO Fixs
         float pastBeatSec = [_beatTracker pastBeatRelativeSec];
-        float beatDurationSec = [_beatTracker beatDurationSec];
-        
         UInt8 region = 0;
         float posSec = fabs(pastBeatSec);
-        region = (UInt32)(posSec*44100) / (UInt32)(beatDurationSec*44100 / (_divider * 2));
-        UInt32 offsetFrameInRegion = (UInt32)(posSec*44100) % (UInt32)(beatDurationSec*44100 / (_divider * 2));
-        UInt32 framesInRegion = (UInt32)(beatDurationSec*44100 / (_divider * 2));
+        UInt32 elapsedFrames = (UInt32)(posSec * DSPBaselineSampleRate);
+        UInt32 framesInRegion = MAX(1, (UInt32)(beatDurationSec * DSPBaselineSampleRate / (_divider * 2)));
+        region = elapsedFrames / framesInRegion;
+        UInt32 offsetFrameInRegion = elapsedFrames % framesInRegion;
         
         if (region % 2 == 0){
             _currentFrameInLoop = offsetFrameInRegion;
@@ -132,20 +130,18 @@
         }
         
         _beatDurationSecForCurrentLoopSession = beatDurationSec;
-        _loopLengthFrame = _beatDurationSecForCurrentLoopSession * 44100 / _divider;
+        _loopLengthFrame = MAX(1, (UInt32)(_beatDurationSecForCurrentLoopSession * DSPBaselineSampleRate / _divider));
     }else{
         //divider = 1/2 2bar loop
         
         float currentSecSinceLastBeat = fabs([_beatTracker pastBeatRelativeSec]);
-        float beatDurationSec = [_beatTracker beatDurationSec];
-        
         if (currentSecSinceLastBeat < (beatDurationSec/2.0)){
-            _currentFrameInLoop = (SInt32)(currentSecSinceLastBeat*44100);
+            _currentFrameInLoop = (SInt32)(currentSecSinceLastBeat * DSPBaselineSampleRate);
         }else{
-            _currentFrameInLoop = (SInt32)(-1.0*(beatDurationSec - currentSecSinceLastBeat)*44100);
+            _currentFrameInLoop = (SInt32)(-1.0 * (beatDurationSec - currentSecSinceLastBeat) * DSPBaselineSampleRate);
         }
         _beatDurationSecForCurrentLoopSession = beatDurationSec;
-        _loopLengthFrame = _beatDurationSecForCurrentLoopSession * 44100 * 2 ;
+        _loopLengthFrame = MAX(1, (UInt32)(_beatDurationSecForCurrentLoopSession * DSPBaselineSampleRate * 2));
         
     }
     [_ring follow];
@@ -166,7 +162,7 @@
     _divider = _baseDivider;
     
     if (_state == AUTOLOOPER_STATE_LOOPING){
-        _loopLengthFrame = _beatDurationSecForCurrentLoopSession * 44100 / _divider;
+        _loopLengthFrame = MAX(1, (UInt32)(_beatDurationSecForCurrentLoopSession * DSPBaselineSampleRate / _divider));
     }
 }
 
@@ -179,7 +175,7 @@
     
     if (_state == AUTOLOOPER_STATE_LOOPING){
         if (_currentFrameInLoop <= _loopLengthFrame/2){
-            _loopLengthFrame = _beatDurationSecForCurrentLoopSession * 44100 / _divider;
+            _loopLengthFrame = MAX(1, (UInt32)(_beatDurationSecForCurrentLoopSession * DSPBaselineSampleRate / _divider));
         }else{
             //update _loopLengthFrame on next rewind.
         }

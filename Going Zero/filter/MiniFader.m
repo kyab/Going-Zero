@@ -10,6 +10,8 @@
 
 @implementation MiniFaderIn
 
+-(void)setSamplingRate:(double)samplingRate{}
+
 -(id)init{
     self = [super init];
     
@@ -34,6 +36,8 @@
 @end
 
 @implementation MiniFaderOut
+
+-(void)setSamplingRate:(double)samplingRate{}
 
 -(id)init{
     self = [super init];

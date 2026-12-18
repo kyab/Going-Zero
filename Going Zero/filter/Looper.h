@@ -19,6 +19,7 @@ NS_ASSUME_NONNULL_BEGIN
 }
 
 -(void)markStart;
+-(void)setSamplingRate:(double)samplingRate;
 -(void)markEnd;
 -(void)exit;
 -(void)doHalf;

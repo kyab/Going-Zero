@@ -10,7 +10,9 @@
 
 @implementation Freezer
 
-#define DEFAULT_GRAIN_SAMPLE_NUM 3000
+#define DEFAULT_GRAIN_SAMPLE_NUM DSPBaselineFrames(3000)
+
+-(void)setSamplingRate:(double)samplingRate{}
 
 -(id)init{
     self = [super init];
@@ -69,6 +71,8 @@
 }
 
 -(void)setGrainSize:(unsigned int)grainSize{
+    // The existing slider values are in legacy frames.
+    grainSize = DSPBaselineFrames(grainSize);
     if (grainSize == _grainSize){
         return;
     }
